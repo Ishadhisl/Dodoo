@@ -1,0 +1,756 @@
+{
+ "results": [
+  {
+   "id": "API-01",
+   "name": "GET /api/health returns 200 {status:ok,database:ok}",
+   "status": "PASS",
+   "actual": "200 {\"status\":\"ok\",\"database\":\"ok\"}",
+   "note": ""
+  },
+  {
+   "id": "WEB-01",
+   "name": "GET / returns 200 HTML with landing content",
+   "status": "PASS",
+   "actual": "200 len=34915",
+   "note": ""
+  },
+  {
+   "id": "WEB-02",
+   "name": "Server-rendered HTML of / contains adoption/product cards (no-JS / SEO)",
+   "status": "INFO",
+   "actual": "adoption cards in SSR html: 0, product cards: 0",
+   "note": "Cards are drawn client-side by app.js only"
+  },
+  {
+   "id": "WEB-03",
+   "name": "GET /reset-password returns 200",
+   "status": "PASS",
+   "actual": "200",
+   "note": ""
+  },
+  {
+   "id": "WEB-04",
+   "name": "Unknown route returns 404",
+   "status": "PASS",
+   "actual": "404",
+   "note": ""
+  },
+  {
+   "id": "SEC-01",
+   "name": "Security headers present (nosniff, X-Frame-Options, Referrer-Policy, Permissions-Policy)",
+   "status": "PASS",
+   "actual": "permissions-policy,referrer-policy,x-content-type-options,x-frame-options",
+   "note": ""
+  },
+  {
+   "id": "SEC-02",
+   "name": "X-Powered-By header is hidden",
+   "status": "PASS",
+   "actual": "absent",
+   "note": ""
+  },
+  {
+   "id": "SEC-03",
+   "name": "Content-Security-Policy header present",
+   "status": "FAIL",
+   "actual": "absent",
+   "note": ""
+  },
+  {
+   "id": "SEC-04",
+   "name": "Strict-Transport-Security header present (needed once on HTTPS)",
+   "status": "FAIL",
+   "actual": "absent (expected on plain http; must be set in production)",
+   "note": ""
+  },
+  {
+   "id": "PERF-01",
+   "name": "GET /api/products latency over 30 sequential calls (ms)",
+   "status": "INFO",
+   "actual": "median=4 p95=9 max=35",
+   "note": ""
+  },
+  {
+   "id": "PERF-02",
+   "name": "GET / latency over 15 calls (ms)",
+   "status": "INFO",
+   "actual": "median=8 max=11",
+   "note": "page.tsx re-reads landing.html from disk on every request (force-dynamic)"
+  },
+  {
+   "id": "API-02",
+   "name": "Public list endpoints return {data:[]} on empty DB",
+   "status": "PASS",
+   "actual": "200/200/200",
+   "note": ""
+  },
+  {
+   "id": "API-03",
+   "name": "care-centers requires a city of >=2 chars (400 otherwise)",
+   "status": "PASS",
+   "actual": "400/400/400",
+   "note": ""
+  },
+  {
+   "id": "API-04",
+   "name": "care-centers returns only verified+active providers, case-insensitive",
+   "status": "PASS",
+   "actual": "200 [\"Colombo Vet Clinic\"]",
+   "note": ""
+  },
+  {
+   "id": "API-05",
+   "name": "care-centers accepts a postcode (UI placeholder says 'city or postcode')",
+   "status": "FAIL",
+   "actual": "postcode search -> 0 results",
+   "note": "API filters on city only"
+  },
+  {
+   "id": "API-06",
+   "name": "care-centers handles wildcard / SQL metacharacters safely (no 500)",
+   "status": "PASS",
+   "actual": "200 {\"data\":[],\"checkedAt\":\"2026-12-01T15:42:18.517Z\"}",
+   "note": ""
+  },
+  {
+   "id": "API-07",
+   "name": "care-centers 'contains' search with partial text 'Col'",
+   "status": "INFO",
+   "actual": "1 result(s)",
+   "note": "Partial match works; no pagination, hard cap 40"
+  },
+  {
+   "id": "AUTH-01",
+   "name": "Sign-up rejects invalid email",
+   "status": "PASS",
+   "actual": "400 {\"message\":\"[body.email] Invalid email address\",\"code\":\"VALIDATION_ERROR\"}",
+   "note": ""
+  },
+  {
+   "id": "AUTH-02",
+   "name": "Sign-up rejects password shorter than 8 chars",
+   "status": "PASS",
+   "actual": "400 {\"message\":\"Password too short\",\"code\":\"PASSWORD_TOO_SHORT\"}",
+   "note": ""
+  },
+  {
+   "id": "AUTH-03",
+   "name": "Mass assignment: role=ADMIN in sign-up body is ignored (user stays OWNER)",
+   "status": "PASS",
+   "actual": "200 stored role=OWNER",
+   "note": ""
+  },
+  {
+   "id": "AUTH-04",
+   "name": "Sign-up with 5000-char name",
+   "status": "INFO",
+   "actual": "200",
+   "note": "UI limits name to 80 chars but server has no max length rule"
+  },
+  {
+   "id": "AUTH-05",
+   "name": "Sign-up with 300-char password",
+   "status": "INFO",
+   "actual": "400 {\"message\":\"Password too long\",\"code\":\"PASSWORD_TOO_LONG\"}",
+   "note": "Server enforces a max length (UI says maxLength 128 only on reset page)"
+  },
+  {
+   "id": "AUTH-06",
+   "name": "Sign-up with valid data returns 200",
+   "status": "PASS",
+   "actual": "200 {\"token\":null,\"user\":{\"name\":\"Owner A\",\"email\":\"qa.owner.a.1796139738526@example.test\",\"emailVerifie",
+   "note": ""
+  },
+  {
+   "id": "AUTH-07",
+   "name": "Verification email is sent to the new user",
+   "status": "PASS",
+   "actual": "1 mail(s), subject=Verify your Dodoo email",
+   "note": ""
+  },
+  {
+   "id": "AUTH-08",
+   "name": "Password is stored hashed (not plaintext)",
+   "status": "PASS",
+   "actual": "len=161",
+   "note": ""
+  },
+  {
+   "id": "AUTH-09",
+   "name": "Sign-in is blocked until email is verified (403)",
+   "status": "PASS",
+   "actual": "403 {\"message\":\"Email not verified\",\"code\":\"EMAIL_NOT_VERIFIED\"}",
+   "note": ""
+  },
+  {
+   "id": "AUTH-10",
+   "name": "Sign-up with an already-registered email",
+   "status": "INFO",
+   "actual": "200 {\"token\":null,\"user\":{\"name\":\"Dup\",\"email\":\"qa.owner.a.1796139738526@example.test\",\"emailVerified\":false,\"image\":null,\"c",
+   "note": "Check that response does not reveal whether the email exists (account enumeration)"
+  },
+  {
+   "id": "AUTH-11",
+   "name": "Clicking the verification link verifies the email",
+   "status": "PASS",
+   "actual": "302 verified=true",
+   "note": ""
+  },
+  {
+   "id": "AUTH-12",
+   "name": "Invalid verification token is rejected / does not verify",
+   "status": "PASS",
+   "actual": "302 http://localhost:3100/?error=INVALID_TOKEN",
+   "note": ""
+  },
+  {
+   "id": "AUTH-13",
+   "name": "Sign-in with wrong password returns 401",
+   "status": "PASS",
+   "actual": "401 {\"message\":\"Invalid email or password\",\"code\":\"INVALID_EMAIL_OR_PASSWORD\"}",
+   "note": ""
+  },
+  {
+   "id": "AUTH-14",
+   "name": "Wrong-password and unknown-email errors are identical (no enumeration)",
+   "status": "PASS",
+   "actual": "401/401 'Invalid email or password' vs 'Invalid email or password'",
+   "note": ""
+  },
+  {
+   "id": "AUTH-15",
+   "name": "Sign-in succeeds after verification and sets a session cookie",
+   "status": "PASS",
+   "actual": "200 cookies=1",
+   "note": ""
+  },
+  {
+   "id": "AUTH-16",
+   "name": "Session cookie is HttpOnly + SameSite",
+   "status": "PASS",
+   "actual": "better-auth.session_token=<redacted>; Max-Age=1209600; Path=/; HttpOnly; SameSite=Lax",
+   "note": ""
+  },
+  {
+   "id": "AUTH-17",
+   "name": "Session cookie 'Secure' flag over plain http",
+   "status": "INFO",
+   "actual": "no Secure flag (http)",
+   "note": "Must be Secure when served over HTTPS (Better Auth does this when baseURL is https)"
+  },
+  {
+   "id": "AUTH-18",
+   "name": "get-session returns user with role OWNER, no password hash",
+   "status": "PASS",
+   "actual": "200 role=OWNER",
+   "note": ""
+  },
+  {
+   "id": "AUTH-19",
+   "name": "Cross-origin sign-in POST (Origin: evil.example) is rejected (CSRF)",
+   "status": "PASS",
+   "actual": "403 {\"message\":\"Invalid origin\",\"code\":\"INVALID_ORIGIN\"}",
+   "note": ""
+  },
+  {
+   "id": "AUTH-20",
+   "name": "Sign-in brute force is rate limited (429 after 5 tries/min per IP)",
+   "status": "PASS",
+   "actual": "401,401,401,401,401,429,429,429",
+   "note": ""
+  },
+  {
+   "id": "AUTH-21",
+   "name": "Rate limit with a different X-Forwarded-For each try",
+   "status": "INFO",
+   "actual": "401,401,401,401,401,401,401,401",
+   "note": "limit bypassed by spoofing X-Forwarded-For: configure trusted proxy header in production"
+  },
+  {
+   "id": "AUTH-22",
+   "name": "Rate limit when no client IP header is present",
+   "status": "INFO",
+   "actual": "401,401,401,401,401,429,429,429",
+   "note": "limited"
+  },
+  {
+   "id": "AUTH-23",
+   "name": "Password reset request: same response for existing and unknown email (no enumeration)",
+   "status": "PASS",
+   "actual": "200/200 'If this email exists in our system, check your email for the reset link' vs 'If this email exists in our system, check your email for the reset link'",
+   "note": ""
+  },
+  {
+   "id": "AUTH-24",
+   "name": "Reset email is sent only for the existing account",
+   "status": "PASS",
+   "actual": "1 new mail(s)",
+   "note": ""
+  },
+  {
+   "id": "AUTH-25",
+   "name": "Reset link redirects to /reset-password?token=...",
+   "status": "PASS",
+   "actual": "302 http://localhost:3100/reset-password?token=<redacted>",
+   "note": ""
+  },
+  {
+   "id": "AUTH-26",
+   "name": "Reset with invalid token is rejected",
+   "status": "PASS",
+   "actual": "400 {\"message\":\"Invalid token\",\"code\":\"INVALID_TOKEN\"}",
+   "note": ""
+  },
+  {
+   "id": "AUTH-27",
+   "name": "Reset with too-short new password is rejected",
+   "status": "PASS",
+   "actual": "400 {\"message\":\"Password too short\",\"code\":\"PASSWORD_TOO_SHORT\"}",
+   "note": ""
+  },
+  {
+   "id": "AUTH-28",
+   "name": "Reset with valid token and new password succeeds",
+   "status": "PASS",
+   "actual": "200",
+   "note": ""
+  },
+  {
+   "id": "AUTH-29",
+   "name": "Reset token cannot be reused",
+   "status": "PASS",
+   "actual": "400",
+   "note": ""
+  },
+  {
+   "id": "AUTH-30",
+   "name": "After reset: old password fails, new password works",
+   "status": "PASS",
+   "actual": "old=401 new=200",
+   "note": ""
+  },
+  {
+   "id": "AUTH-31",
+   "name": "Existing session after password reset",
+   "status": "INFO",
+   "actual": "still signed in",
+   "note": "Best practice: revoke other sessions after a password reset (revokeSessionsOnPasswordReset)"
+  },
+  {
+   "id": "AUTH-32",
+   "name": "Sign-out without a session",
+   "status": "INFO",
+   "actual": "200",
+   "note": ""
+  },
+  {
+   "id": "AUTH-33",
+   "name": "Second user can sign up, verify and sign in",
+   "status": "PASS",
+   "actual": "200",
+   "note": ""
+  },
+  {
+   "id": "AUTH-34",
+   "name": "Sign-out clears the session (get-session -> null)",
+   "status": "PASS",
+   "actual": "200 then session=null",
+   "note": ""
+  },
+  {
+   "id": "PET-01",
+   "name": "Unauthenticated GET/POST /api/pets -> 401",
+   "status": "PASS",
+   "actual": "401/401",
+   "note": ""
+  },
+  {
+   "id": "PET-02",
+   "name": "Create pet with valid data -> 201",
+   "status": "PASS",
+   "actual": "201 {\"data\":{\"id\":\"cmx4v885b00001dig44maaz5r\",\"name\":\"Milo\",\"species\":\"DOG\",\"breed\":\"Mixed\",\"birthDate\":",
+   "note": ""
+  },
+  {
+   "id": "PET-03",
+   "name": "Invalid pet payloads all rejected with 400",
+   "status": "PASS",
+   "actual": "empty name:400 | whitespace name:400 | name 81 chars:400 | invalid species:400 | missing species:400 | negative weight:400 | weight 501:400 | weight as string:400 | bad birthDate:400 | description 4001 chars:400",
+   "note": ""
+  },
+  {
+   "id": "PET-04",
+   "name": "Malformed JSON body -> 400 (not 500)",
+   "status": "PASS",
+   "actual": "400",
+   "note": ""
+  },
+  {
+   "id": "PET-05",
+   "name": "Birth date in the future is rejected",
+   "status": "FAIL",
+   "actual": "201",
+   "note": "No rule: a pet can be born in 2099"
+  },
+  {
+   "id": "PET-06",
+   "name": "Sinhala/emoji pet names are stored and returned intact",
+   "status": "PASS",
+   "actual": "201",
+   "note": ""
+  },
+  {
+   "id": "PET-07",
+   "name": "HTML in pet name is stored raw by API",
+   "status": "INFO",
+   "actual": "201 <img src=x onerror=alert(1)>",
+   "note": "Expected for a JSON API; front-end must escape (app.js uses escapeText in the pets list; toast text is double-escaped, see UI-bugs)"
+  },
+  {
+   "id": "PET-08",
+   "name": "Mass assignment on create: ownerId/isArchived in body are ignored",
+   "status": "PASS",
+   "actual": "201 owner ok=true",
+   "note": ""
+  },
+  {
+   "id": "PET-09",
+   "name": "Duplicate pet name for the same owner",
+   "status": "INFO",
+   "actual": "201",
+   "note": "Allowed (people can have two pets with the same name)"
+  },
+  {
+   "id": "PET-10",
+   "name": "User B cannot see User A's pets in GET /api/pets",
+   "status": "PASS",
+   "actual": "0 pets",
+   "note": ""
+  },
+  {
+   "id": "PET-11",
+   "name": "IDOR: User B cannot PATCH/DELETE User A's pet (404)",
+   "status": "PASS",
+   "actual": "404/404 name=Milo",
+   "note": ""
+  },
+  {
+   "id": "PET-12",
+   "name": "Owner can PATCH own pet",
+   "status": "PASS",
+   "actual": "200",
+   "note": ""
+  },
+  {
+   "id": "PET-13",
+   "name": "PATCH response fields",
+   "status": "INFO",
+   "actual": "id,ownerId,name,species,breed,birthDate,sex,weightKg,microchipId,description,medicalNotes,allergies,medications,vaccinations,photoKeys,isArchived,createdAt,updatedAt",
+   "note": "Returns the full DB row (incl. ownerId, medicalNotes, microchipId); POST/GET use narrow selects"
+  },
+  {
+   "id": "PET-14",
+   "name": "PATCH rejects unknown / empty fields (strict schema)",
+   "status": "PASS",
+   "actual": "400/400/400",
+   "note": ""
+  },
+  {
+   "id": "PET-15",
+   "name": "PATCH cannot change species/sex/birthDate",
+   "status": "INFO",
+   "actual": "species -> 400",
+   "note": "Owner cannot correct a wrong species or birth date after creation (functional gap)"
+  },
+  {
+   "id": "PET-16",
+   "name": "PATCH on a non-existent id -> 404",
+   "status": "PASS",
+   "actual": "404",
+   "note": ""
+  },
+  {
+   "id": "PET-17",
+   "name": "DELETE archives the pet and it disappears from the list",
+   "status": "PASS",
+   "actual": "200",
+   "note": ""
+  },
+  {
+   "id": "PET-18",
+   "name": "Archived pet cannot be edited or deleted again (404)",
+   "status": "PASS",
+   "actual": "404/404",
+   "note": ""
+  },
+  {
+   "id": "PET-19",
+   "name": "Audit log records pet.created / pet.updated / pet.archived",
+   "status": "PASS",
+   "actual": "pet.archived=1,pet.created=6,pet.updated=1",
+   "note": ""
+  },
+  {
+   "id": "PET-20",
+   "name": "Bulk creation of pets is limited per user",
+   "status": "FAIL",
+   "actual": "25 rapid creates -> 201",
+   "note": "No per-user cap or rate limit on pet creation (storage abuse)"
+  },
+  {
+   "id": "ADO-01",
+   "name": "Unauthenticated adoption POST -> 401",
+   "status": "PASS",
+   "actual": "401 expected",
+   "note": ""
+  },
+  {
+   "id": "ADO-02",
+   "name": "User B cannot list User A's pet for adoption (404)",
+   "status": "PASS",
+   "actual": "404",
+   "note": ""
+  },
+  {
+   "id": "ADO-03",
+   "name": "Adoption validation rejects short title/story/city and 3-letter country",
+   "status": "PASS",
+   "actual": "title 4 chars:400 | story 29 chars:400 | country LKA:400 | city 1 char:400",
+   "note": ""
+  },
+  {
+   "id": "ADO-04",
+   "name": "Valid listing -> 201 with status PENDING_REVIEW",
+   "status": "PASS",
+   "actual": "201 PENDING_REVIEW",
+   "note": ""
+  },
+  {
+   "id": "ADO-05",
+   "name": "Pending listing is NOT visible publicly",
+   "status": "PASS",
+   "actual": "0",
+   "note": ""
+  },
+  {
+   "id": "ADO-06",
+   "name": "Same pet cannot be submitted twice",
+   "status": "FAIL",
+   "actual": "second submit -> 201",
+   "note": "No duplicate-listing guard"
+  },
+  {
+   "id": "ADO-07",
+   "name": "countryCode normalised to upper-case",
+   "status": "PASS",
+   "actual": "LK",
+   "note": ""
+  },
+  {
+   "id": "ADO-08",
+   "name": "Inquiry on a not-yet-published listing -> 404",
+   "status": "PASS",
+   "actual": "404",
+   "note": ""
+  },
+  {
+   "id": "ADO-09",
+   "name": "Published listing is visible publicly with pet details",
+   "status": "PASS",
+   "actual": "1",
+   "note": ""
+  },
+  {
+   "id": "ADO-10",
+   "name": "Public listing fields",
+   "status": "INFO",
+   "actual": "id,title,story,city,countryCode,pet | pet: id,name,species,breed,birthDate,photoKeys",
+   "note": "No contact info exposed (good). No way to see the owner's contact after an inquiry yet"
+  },
+  {
+   "id": "ADO-11",
+   "name": "Filters: species (case-insens.), city partial; invalid species ignored",
+   "status": "PASS",
+   "actual": "cat=1 dog=0 banana=1 city=1",
+   "note": ""
+  },
+  {
+   "id": "ADO-12",
+   "name": "Inquiry guards: anon 401, own listing 400, short message 400, unknown listing 404",
+   "status": "PASS",
+   "actual": "401/400/400/404",
+   "note": ""
+  },
+  {
+   "id": "ADO-13",
+   "name": "Valid inquiry -> 201",
+   "status": "PASS",
+   "actual": "201",
+   "note": ""
+  },
+  {
+   "id": "ADO-14",
+   "name": "Second inquiry from the same user",
+   "status": "INFO",
+   "actual": "201, rows=1",
+   "note": "Upserts and silently overwrites the first message (resets status to NEW)"
+  },
+  {
+   "id": "ADO-15",
+   "name": "Listing owner is notified (in-app or email) about a new inquiry",
+   "status": "FAIL",
+   "actual": "notifications=0 emails=0",
+   "note": "No notification / email is sent; there is no endpoint for owners to read inquiries"
+  },
+  {
+   "id": "ADO-16",
+   "name": "Owner can read inquiries received on their listing (GET)",
+   "status": "FAIL",
+   "actual": "GET inquiries -> 405",
+   "note": "Only POST exists"
+  },
+  {
+   "id": "ADO-17",
+   "name": "Archiving a pet removes its adoption listing from the public list",
+   "status": "FAIL",
+   "actual": "still public listings=1",
+   "note": "Archived pet's listing stays PUBLISHED and visible"
+  },
+  {
+   "id": "ADO-18",
+   "name": "No endpoint to edit/withdraw/mark-adopted a listing",
+   "status": "INFO",
+   "actual": "only GET/POST /api/adoption exist",
+   "note": "Owner cannot withdraw a listing; admin approval has no endpoint (DB-only)"
+  },
+  {
+   "id": "NEWS-01",
+   "name": "Invalid email -> 400",
+   "status": "PASS",
+   "actual": "400",
+   "note": ""
+  },
+  {
+   "id": "NEWS-02",
+   "name": "Valid email -> 202, confirmation mail sent, email lower-cased",
+   "status": "PASS",
+   "actual": "202 mails=1",
+   "note": ""
+  },
+  {
+   "id": "NEWS-03",
+   "name": "Token stored hashed (not raw) and subscription unverified",
+   "status": "PASS",
+   "actual": "hash len=64",
+   "note": ""
+  },
+  {
+   "id": "NEWS-04",
+   "name": "Wrong confirm token redirects to ?newsletter=invalid",
+   "status": "PASS",
+   "actual": "http://localhost:3100/?newsletter=invalid",
+   "note": ""
+  },
+  {
+   "id": "NEWS-05",
+   "name": "Valid token confirms subscription (?newsletter=confirmed)",
+   "status": "PASS",
+   "actual": "http://localhost:3100/?newsletter=confirmed",
+   "note": ""
+  },
+  {
+   "id": "NEWS-06",
+   "name": "Token cannot be reused",
+   "status": "PASS",
+   "actual": "http://localhost:3100/?newsletter=invalid",
+   "note": ""
+  },
+  {
+   "id": "NEWS-07",
+   "name": "Re-subscribing a verified address sends no extra mail",
+   "status": "PASS",
+   "actual": "200 mails=1",
+   "note": ""
+  },
+  {
+   "id": "NEWS-08",
+   "name": "Expired token (>1h) is rejected",
+   "status": "PASS",
+   "actual": "http://localhost:3100/?newsletter=invalid",
+   "note": ""
+  },
+  {
+   "id": "NEWS-09",
+   "name": "Repeated sign-ups for one address are rate limited (email-bombing protection)",
+   "status": "FAIL",
+   "actual": "12 requests -> statuses 202; 12 emails sent to the victim",
+   "note": "No rate limit on /api/newsletter: anyone can make the site mail any address repeatedly"
+  },
+  {
+   "id": "NEWS-10",
+   "name": "Confirmation uses GET",
+   "status": "INFO",
+   "actual": "GET /api/newsletter/confirm changes state",
+   "note": "Mail scanners/prefetchers that open links can auto-confirm subscriptions; consider a confirm page with POST"
+  },
+  {
+   "id": "NEWS-11",
+   "name": "No unsubscribe endpoint",
+   "status": "FAIL",
+   "actual": "no /api/newsletter/unsubscribe route; emails contain no unsubscribe link",
+   "note": "UI promises 'No spam, ever' but there is no way to unsubscribe (also legally expected: PDPA / CAN-SPAM)"
+  },
+  {
+   "id": "ROB-01",
+   "name": "Unsupported methods return 405 (not 500)",
+   "status": "PASS",
+   "actual": "405/405",
+   "note": ""
+  },
+  {
+   "id": "ROB-02",
+   "name": "3 MB body to /api/pets is rejected cleanly (400/413, not 500)",
+   "status": "PASS",
+   "actual": "400",
+   "note": ""
+  },
+  {
+   "id": "ROB-03",
+   "name": "SQL metacharacters in adoption city filter -> no error/no leakage",
+   "status": "PASS",
+   "actual": "200",
+   "note": ""
+  },
+  {
+   "id": "ROB-04",
+   "name": "CORS preflight from foreign origin",
+   "status": "INFO",
+   "actual": "204 allow-origin=none",
+   "note": "No CORS headers (same-origin only). A future mobile app (Expo) will need a documented token/CORS strategy"
+  },
+  {
+   "id": "ROB-05",
+   "name": "Server log errors during the whole run",
+   "status": "INFO",
+   "actual": "2026-12-01T15:42:20.317Z ERROR [Better Auth]: Invalid origin: https://evil.example",
+   "note": ""
+  }
+ ],
+ "serverLogTail": [
+  "2026-12-01T15:42:21.049Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.124Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.199Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.278Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.351Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.359Z WARN [Better Auth]: Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket. Ensure your runtime forwards a trusted client IP header, then set `advanced.ipAddress.ipAddressHeaders` or `advanced.ipAddress.trustedProxies` so the address can be resolved.",
+  "2026-12-01T15:42:21.431Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.509Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.587Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.664Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.742Z WARN [Better Auth]: Invalid password",
+  "2026-12-01T15:42:21.955Z WARN [Better Auth]: Reset Password: User not found",
+  "2026-12-01T15:42:22.589Z WARN [Better Auth]: Password is too short",
+  "2026-12-01T15:42:22.774Z WARN [Better Auth]: Invalid password",
+  ""
+ ]
+}
