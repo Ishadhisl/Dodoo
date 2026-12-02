@@ -148,7 +148,7 @@ async function sweep() {
         row.effect = "external link (not clicked)"; row.verdict = /^mailto:[^@\s]+@[^@\s]+$/.test(el.href) || /^https?:\/\/\S+$/.test(el.href) ? "OK" : "CHECK";
         sweepRows.push(row); continue;
       }
-      if (el.href.startsWith("#") && el.href.length > 1) {
+      if (el.href.startsWith("#") && el.href.length > 1 && !el.action) {
         row.effect = `scroll to ${el.href}`; row.verdict = (await js("localStorage.clear(); 1"), await go(SITE, 800), await exists(el.href)) ? "OK" : "BROKEN (no such section)";
         sweepRows.push(row); continue;
       }
@@ -159,6 +159,7 @@ async function sweep() {
       }
       await js("localStorage.clear(); 1");
       await go(SITE, 2600);
+      if (/no thanks|yes, personali/i.test(el.label)) await waitFor("!!document.querySelector('#for-you .personalise-card')", 8000, "personalise card");
       await page.send("Emulation.setGeolocationOverride", { latitude: 6.9271, longitude: 79.8612, accuracy: 30 });
       await js(`(()=>{window.__mut=0;new MutationObserver(m=>{window.__mut+=m.length}).observe(document.body,{childList:true,subtree:true,attributes:true});window.__url=location.href;window.__hash=location.hash;1})()`);
       const clicked = await js(`(()=>{const els=${LIST};const e=els[${el.i}];if(!e)return 'gone';
@@ -175,6 +176,7 @@ async function sweep() {
       if (eff.url) parts.push(`navigated ${eff.url}`);
       if (eff.news) parts.push(`status "${eff.news}"`);
       if (!parts.length && eff.mut > 3) parts.push(`page updated (${eff.mut} DOM changes)`);
+      if (!parts.length && /no thanks/i.test(el.label) && (await js("!document.querySelector('#for-you .personalise-card')"))) parts.push("personalise card hidden");
       row.effect = parts.join("; ") || "NO VISIBLE EFFECT";
       row.verdict = parts.length ? "OK" : "NO EFFECT";
       sweepRows.push(row);
@@ -312,6 +314,22 @@ async function flows() {
     await go(SITE, 800); await js("localStorage.clear();1"); await go(SITE, 2500); await clickSel("#personalise-yes"); await waitModal("make dodoo yours");
     const r = await js(`(()=>{const f=[...document.querySelectorAll('#prefs-form fieldset')];const rows=f.map(x=>{const l=[...x.querySelectorAll('label')];const ys=new Set(l.map(e=>Math.round(e.getBoundingClientRect().top)));return {labels:l.length,rows:ys.size,wide:l.every(e=>e.getBoundingClientRect().width>80)}});const box=document.querySelector('#prefs-form input[type=checkbox]').getBoundingClientRect();return {rows,box:Math.round(box.width)}})()`);
     await shot("shot-personalise"); ok(r.rows.length === 2 && r.rows.every((x) => x.labels === 4 && x.rows === 2 && x.wide) && r.box >= 18, JSON.stringify(r)); await closeModal();
+  });
+
+  await T("CT1", "Footer 'Contact us' and 'Support' open a working contact form (not a dead mail link)", async () => {
+    await go(SITE, 1200);
+    const hrefs = await js("[...document.querySelectorAll('.site-footer a')].filter(a=>/contact us|support/i.test(a.innerText)).map(a=>a.getAttribute('href'))");
+    ok(hrefs.length === 2 && hrefs.every((h) => !/^mailto:/.test(h)), "footer still uses mailto: " + JSON.stringify(hrefs));
+    await clickText("Contact us", "document.querySelector('.site-footer')"); await waitModal("contact dodoo");
+    await fill("#contact-form input[name=name]", "UI Tester"); await fill("#contact-form input[name=email]", `ui-contact-${RUN}@example.test`);
+    await fill("#contact-form textarea[name=message]", "Hello from the automatic UI test. Please ignore this message.");
+    await shot("shot-contact-form");
+    await submit("#contact-form"); await waitFor("/thank you/i.test(document.querySelector('#modal-root')?.innerText||'')", 8000, "thank-you message");
+    await closeModal();
+    await clickText("Support", "document.querySelector('.site-footer')"); await waitModal("contact dodoo");
+    ok((await js("document.querySelector('#contact-form select[name=topic]').value")) === "Problem with the site", "Support link should preselect the topic");
+    await submit("#contact-form"); await sleep(400);
+    ok(/contact dodoo/i.test(await js("document.querySelector('#modal-root')?.innerText||''")), "empty form should not close the dialog"); await closeModal();
   });
 
   // ---------- Cart (signed out)
@@ -542,6 +560,12 @@ async function flows() {
     await fill("#article-form [name=coverImageAlt]", "A happy beagle"); await js("document.querySelector('#article-form [name=publish]').checked=true;1"); await submit("#article-form");
     await waitFor(`/published/i.test(document.querySelector('#article-status')?.innerText||'')`); const href = await js("document.querySelector('#article-status a').getAttribute('href')"); await closeModal();
     await go(SITE + href, 1500); ok(/hydration/i.test(await text("h1")) && (await exists(".article-cover")), "published article page broken");
+  });
+  await T("CT2", "Admin panel lists the visitor message and 'Mark as done' removes it", async () => {
+    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#message-list')", 8000, "messages section");
+    await waitFor(`/UI Tester/.test(document.querySelector('#message-list').innerText)`, 8000, "the visitor message");
+    await clickSel("#message-list [data-resolve]"); await waitFor("!/UI Tester/.test(document.querySelector('#message-list').innerText)", 6000, "message to disappear");
+    await closeModal();
   });
   await T("O5", "Admin: add a shop product → it is in the product list (LKR price)", async () => {
     await go(SITE, 1200); await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#product-form')");

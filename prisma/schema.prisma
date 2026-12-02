@@ -350,3 +350,16 @@ model AuditLog {
   @@index([actorId, createdAt])
   @@index([resource, resourceId])
 }
+
+model ContactMessage {
+  id         String    @id @default(cuid())
+  name       String
+  email      String
+  topic      String
+  message    String
+  userId     String?
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([resolvedAt, createdAt])
+}
