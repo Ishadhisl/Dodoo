@@ -89,7 +89,8 @@ For a future mobile app, keep business rules in the server APIs, add a documente
 
 | Feature | How to use / configure |
 | --- | --- |
-| Admin review of adoption listings, article publishing | `npm run make-admin -- you@example.com`, then **My account → Admin** |
+| Admin panel: review adoption listings, add care centers / products / articles, read visitor messages | `npm run make-admin -- you@example.com`. Then just sign in normally: the panel opens by itself. Reopen it with `/#admin` |
+| Contact / Support form | Footer **Contact us** / **Support**. Messages are saved and shown in the admin panel; set `SUPPORT_EMAIL` to also get them by email |
 | Post a pet for adoption, transfer on adoption | Open a pet in **My pets → Find a new home**; owner confirms the adopter in **My listings & inquiries** and the profile moves to the adopter |
 | Vaccinations, allergies, reminders | Open a pet in **My pets**. Schedule `GET /api/cron/reminders` hourly with `Authorization: Bearer $CRON_SECRET` to email due reminders |
 | Health record PDF | **My pets → Download health record** (`/api/pets/:id/export`). Sinhala text prints as `?` until a Sinhala font is embedded |
@@ -98,3 +99,33 @@ For a future mobile app, keep business rules in the server APIs, add a documente
 | PayHere checkout | Set `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET`, `PAYHERE_SANDBOX=true`. `APP_URL/api/payments/payhere/notify` must be reachable from the internet; orders become PAID only via that notification |
 
 Regression tests: `BASE=http://localhost:3100 DATABASE_URL=<throw-away qa db> CRON_SECRET=… PAYHERE_MERCHANT_SECRET=… node qa/regression.mjs`
+
+## Roles and signing in
+
+| Role | Who | What they can do |
+| --- | --- | --- |
+| `OWNER` | Everyone who signs up (default) | Own pets, health records, adoption posts, orders |
+| `MODERATOR` | Staff you promote | Admin panel (same as admin) |
+| `ADMIN` | You | Admin panel: approve adoptions, add care centers/products/articles, read messages |
+| `PROVIDER` | Reserved, not used yet | Nothing yet (planned: clinics/shops managing their own entries) |
+
+There is no separate admin login page. Sign up and verify your email like anyone else, then promote the account from a terminal that has `DATABASE_URL`:
+
+```
+npm run make-admin -- you@example.com              # ADMIN
+npm run make-admin -- helper@example.com MODERATOR # MODERATOR
+npm run make-admin -- helper@example.com OWNER     # demote
+```
+
+Sign in with the normal form (sign out and in again if you were already signed in): the admin panel opens right away. Normal users never see it, and every `/api/admin/*` route also checks the role on the server.
+
+## Before going live: checklist
+
+1. `BETTER_AUTH_SECRET` = long random value (`node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`). `BETTER_AUTH_URL` and `APP_URL` = your real https address (email links use it).
+2. Real email: `RESEND_API_KEY` + `EMAIL_FROM` (a domain you verified), or Gmail SMTP for a small start.
+3. `npm run db:deploy` against the production database before each release. Never run `db:seed` in production (it refuses unless `ALLOW_SAMPLE_SEED=true`).
+4. `CRON_SECRET` + an hourly job calling `GET /api/cron/reminders` with `Authorization: Bearer <CRON_SECRET>`.
+5. PayHere: live merchant id/secret, `PAYHERE_SANDBOX=false`, and `APP_URL/api/payments/payhere/notify` reachable from the internet.
+6. Replace the sample clinics, products and pets with real ones in the admin panel; have a vet review the articles.
+7. Set `TRUSTED_IP_HEADER` / `TRUSTED_PROXIES` to match your host so rate limits see real visitor addresses.
+8. Run `npm run lint && npm run typecheck && npm run build`, and the QA suites in `qa/` on a throw-away database.

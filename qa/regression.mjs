@@ -293,6 +293,30 @@ const listC = (await C.c.post("/api/adoption", { petId: petC.id, title: "Rex nee
   check("REQ-2", "signed notification marks order PAID once (stock -2)", order?.status === "PAID" && stockBefore - stockAfter === 2, `${order?.status}, stock ${stockBefore}→${stockAfter}`);
 }
 
+// ---------- Contact / support form ----------
+{
+  const good = { name: "Nimal Perera", email: `qa-contact-${run}@example.test`, topic: "Question", message: "Hello, how do I add my cat to the pet list?" };
+  const anon = new Client();
+  const r = await anon.post("/api/contact", good);
+  check("CONTACT", "visitor can send a message (201)", r.status === 201 && r.json?.data?.received === true, String(r.status));
+  check("CONTACT", "message is saved in the database", (await db.query(`SELECT 1 FROM "ContactMessage" WHERE email=$1`, [good.email])).rowCount === 1);
+  check("CONTACT", "bad email rejected (400)", (await new Client().post("/api/contact", { ...good, email: "nope" })).status === 400);
+  check("CONTACT", "too-short message rejected (400)", (await new Client().post("/api/contact", { ...good, message: "hi" })).status === 400);
+  check("CONTACT", "unknown topic rejected (400)", (await new Client().post("/api/contact", { ...good, topic: "<script>" })).status === 400);
+  check("CONTACT", "visitors cannot read messages (403)", (await anon.get("/api/admin/messages")).status === 403);
+  check("CONTACT", "normal owner cannot read messages (403)", (await C.c.get("/api/admin/messages")).status === 403);
+  const list = await E.c.get("/api/admin/messages");
+  const mine = list.json?.data?.find((m) => m.email === good.email);
+  check("CONTACT", "admin sees the message", list.status === 200 && !!mine);
+  check("CONTACT", "visitors cannot mark done (403)", (await anon.post("/api/admin/messages", { id: mine?.id ?? "x" })).status === 403);
+  const done = await E.c.post("/api/admin/messages", { id: mine?.id ?? "x" });
+  const after = await E.c.get("/api/admin/messages");
+  check("CONTACT", "admin marks it done → leaves the open list", done.status === 200 && !after.json.data.some((m) => m.id === mine?.id));
+  const spam = new Client(); let last = 0;
+  for (let i = 0; i < 7; i++) last = (await spam.post("/api/contact", good)).status;
+  check("CONTACT", "spamming the form is rate-limited (429)", last === 429, String(last));
+}
+
 await db.end();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);
