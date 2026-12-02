@@ -1,0 +1,44 @@
+import type { NextConfig } from "next";
+
+const isProd = process.env.NODE_ENV === "production";
+
+// Next.js injects small inline scripts for hydration, so script-src needs 'unsafe-inline'
+// (switch to nonces via proxy.ts if you want to tighten this). Dev also needs 'unsafe-eval' for HMR.
+const csp = [
+  "default-src 'self'",
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"}`,
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://images.unsplash.com https://*.tile.openstreetmap.org",
+  "font-src 'self'",
+  `connect-src 'self'${isProd ? "" : " ws: wss:"}`,
+  "frame-src https://www.google.com https://maps.google.com",
+  "frame-ancestors 'none'",
+  "base-uri 'self'",
+  "form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk",
+  "object-src 'none'"
+].join("; ");
+
+const nextConfig: NextConfig = {
+  poweredByHeader: false,
+  output: "standalone",
+  turbopack: { root: process.cwd() },
+  async redirects() {
+    return [{ source: "/favicon.ico", destination: "/icon.svg", permanent: true }];
+  },
+  async headers() {
+    return [{
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: csp },
+        { key: "X-Content-Type-Options", value: "nosniff" },
+        { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        { key: "X-Frame-Options", value: "DENY" },
+        { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
+        // Browsers ignore HSTS over plain http, so this only takes effect on the HTTPS host.
+        ...(isProd ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : [])
+      ]
+    }];
+  }
+};
+
+export default nextConfig;

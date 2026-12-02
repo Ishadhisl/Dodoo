@@ -1,0 +1,175 @@
+openapi: 3.1.0
+info:
+  title: Dodoo API
+  version: 1.0.0
+  description: REST API for the Dodoo web MVP and future mobile client. API requests use same-origin HTTPS and Better Auth session cookies.
+servers:
+  - url: https://your-dodoo-domain.example
+    description: Replace with the deployed app origin
+  - url: http://localhost:3000
+    description: Local development
+tags:
+  - name: Auth
+  - name: Pets
+  - name: Adoption
+  - name: Care
+  - name: Content
+  - name: Newsletter
+paths:
+  /api/health:
+    get:
+      tags: [Content]
+      summary: Check application and database availability
+      responses:
+        '200': { description: Application and database are available }
+        '503': { description: Database is unavailable }
+  /api/auth/{operation}:
+    post:
+      tags: [Auth]
+      summary: Better Auth endpoint (see linked docs for sign-up, sign-in, sign-out, verification, and password reset)
+      parameters:
+        - in: path
+          name: operation
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Authentication operation completed }
+        '400': { description: Invalid request }
+        '401': { description: Authentication failed }
+        '429': { description: Request limit reached }
+  /api/pets:
+    get:
+      tags: [Pets]
+      summary: List the signed-in owner's active pets
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Pet profiles owned by the current account }
+        '401': { description: Sign-in required }
+    post:
+      tags: [Pets]
+      summary: Create a pet profile for the signed-in owner
+      security: [{ sessionCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, species]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 80 }
+                species: { type: string, enum: [DOG, CAT, BIRD, SMALL_ANIMAL, REPTILE, OTHER] }
+                breed: { type: [string, 'null'], maxLength: 100 }
+                birthDate: { type: [string, 'null'], format: date-time }
+                sex: { type: string, enum: [MALE, FEMALE, UNKNOWN] }
+                weightKg: { type: [number, 'null'], exclusiveMinimum: 0, maximum: 500 }
+                description: { type: [string, 'null'], maxLength: 4000 }
+                medicalNotes: { type: [string, 'null'], maxLength: 8000 }
+      responses:
+        '201': { description: Profile created }
+        '400': { description: Invalid profile data }
+        '401': { description: Sign-in required }
+  /api/pets/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [Pets]
+      summary: Update a profile owned by the signed-in user
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Profile updated }
+        '401': { description: Sign-in required }
+        '404': { description: Profile not found or not owned by the user }
+    delete:
+      tags: [Pets]
+      summary: Archive a profile owned by the signed-in user
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Profile archived }
+        '401': { description: Sign-in required }
+        '404': { description: Profile not found or not owned by the user }
+  /api/adoption:
+    get:
+      tags: [Adoption]
+      summary: List published adoption listings
+      parameters:
+        - in: query
+          name: city
+          schema: { type: string }
+        - in: query
+          name: species
+          schema: { type: string, enum: [DOG, CAT, BIRD, SMALL_ANIMAL, REPTILE, OTHER] }
+      responses:
+        '200': { description: Public listing results; owner contact and private medical data are excluded }
+    post:
+      tags: [Adoption]
+      summary: Submit a listing for review for a pet owned by the current user
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Listing submitted in pending review state }
+        '401': { description: Sign-in required }
+        '404': { description: Pet profile not found or not owned by the user }
+  /api/adoption/{id}/inquiries:
+    post:
+      tags: [Adoption]
+      summary: Send an inquiry about a published listing
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '201': { description: Inquiry stored for review by the listing owner }
+        '401': { description: Sign-in required }
+        '404': { description: Listing not found }
+  /api/care-centers:
+    get:
+      tags: [Care]
+      summary: Search active and verified providers by city
+      parameters:
+        - in: query
+          name: city
+          required: true
+          schema: { type: string, minLength: 2 }
+      responses:
+        '200': { description: Verified care provider results with freshness timestamp }
+        '400': { description: City is required }
+  /api/products:
+    get:
+      tags: [Content]
+      summary: List published products
+      responses:
+        '200': { description: Published catalog items with stock and currency values }
+  /api/articles:
+    get:
+      tags: [Content]
+      summary: List published educational articles
+      responses:
+        '200': { description: Published articles with author, reviewer, and source metadata }
+  /api/newsletter:
+    post:
+      tags: [Newsletter]
+      summary: Request a double opt-in newsletter confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email, maxLength: 254 }
+      responses:
+        '202': { description: Confirmation email sent }
+        '400': { description: Invalid email address }
+        '503': { description: Email service unavailable }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token

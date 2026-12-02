@@ -1,0 +1,352 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  OWNER
+  PROVIDER
+  MODERATOR
+  ADMIN
+}
+
+enum PetSpecies {
+  DOG
+  CAT
+  BIRD
+  SMALL_ANIMAL
+  REPTILE
+  OTHER
+}
+
+enum PetSex {
+  MALE
+  FEMALE
+  UNKNOWN
+}
+
+enum ListingStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  PAUSED
+  ADOPTED
+  REMOVED
+}
+
+enum InquiryStatus {
+  NEW
+  REVIEWING
+  ACCEPTED
+  DECLINED
+  WITHDRAWN
+}
+
+enum ProviderType {
+  VETERINARY
+  EMERGENCY_HOSPITAL
+  GROOMING
+  BOARDING
+  TRAINING
+  OTHER
+}
+
+enum ArticleStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          UserRole  @default(OWNER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+  pets          Pet[]
+  listings      AdoptionListing[]
+  inquiries     AdoptionInquiry[]
+  favorites     Favorite[]
+  orders        Order[]
+  auditEvents   AuditLog[]
+  notifications Notification[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  expiresAt DateTime
+  token     String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
+
+model Account {
+  id                    String    @id @default(cuid())
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(cuid())
+  identifier String
+  value      String   @db.Text
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  @@index([identifier])
+}
+
+model Pet {
+  id            String      @id @default(cuid())
+  ownerId       String
+  owner         User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name          String      @db.VarChar(80)
+  species       PetSpecies
+  breed         String?     @db.VarChar(100)
+  birthDate     DateTime?
+  sex           PetSex      @default(UNKNOWN)
+  weightKg      Decimal?    @db.Decimal(6, 2)
+  microchipId   String?     @db.VarChar(80)
+  description   String?     @db.Text
+  medicalNotes  String?     @db.Text
+  allergies     String[]    @default([])
+  medications   String[]    @default([])
+  vaccinations  Json        @default("[]")
+  photoKeys     String[]    @default([])
+  isArchived    Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  listings      AdoptionListing[]
+  reminders     Reminder[]
+  @@index([ownerId, isArchived])
+}
+
+model AdoptionListing {
+  id              String        @id @default(cuid())
+  petId           String
+  pet             Pet           @relation(fields: [petId], references: [id], onDelete: Cascade)
+  ownerId         String
+  owner           User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  status          ListingStatus @default(DRAFT)
+  title           String        @db.VarChar(120)
+  story           String        @db.Text
+  city            String        @db.VarChar(100)
+  countryCode     String        @db.Char(2)
+  adoptionDetails String?       @db.Text
+  contactEmail    String?
+  publishedAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  inquiries       AdoptionInquiry[]
+  favorites       Favorite[]
+  @@index([status, city, createdAt])
+  @@index([ownerId])
+}
+
+model AdoptionInquiry {
+  id          String        @id @default(cuid())
+  listingId   String
+  listing     AdoptionListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  adopterId   String
+  adopter     User          @relation(fields: [adopterId], references: [id], onDelete: Cascade)
+  message     String        @db.Text
+  status      InquiryStatus @default(NEW)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  @@unique([listingId, adopterId])
+  @@index([adopterId, status])
+}
+
+model Favorite {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  listingId String
+  listing   AdoptionListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  createdAt DateTime        @default(now())
+  @@unique([userId, listingId])
+}
+
+model Provider {
+  id            String       @id @default(cuid())
+  name          String       @db.VarChar(150)
+  type          ProviderType
+  address       String       @db.VarChar(250)
+  city          String       @db.VarChar(100)
+  countryCode   String       @db.Char(2)
+  phone         String?
+  website       String?
+  services      String[]     @default([])
+  openingHours  Json         @default("{}")
+  latitude      Decimal?     @db.Decimal(9, 6)
+  longitude     Decimal?     @db.Decimal(9, 6)
+  verifiedAt    DateTime?
+  dataUpdatedAt DateTime     @default(now())
+  isActive      Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  @@index([countryCode, city, isActive])
+}
+
+model Article {
+  id           String        @id @default(cuid())
+  slug         String        @unique
+  title        String        @db.VarChar(180)
+  summary      String        @db.VarChar(400)
+  body         String        @db.Text
+  category     String        @db.VarChar(80)
+  authorName   String        @db.VarChar(120)
+  reviewerName String?
+  coverImageUrl String?
+  coverImageAlt String?       @db.VarChar(200)
+  sources      Json          @default("[]")
+  status       ArticleStatus @default(DRAFT)
+  publishedAt  DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  @@index([status, publishedAt])
+}
+
+model Product {
+  id            String      @id @default(cuid())
+  slug          String      @unique
+  name          String      @db.VarChar(160)
+  description   String      @db.Text
+  category      String      @db.VarChar(80)
+  currency      String      @default("USD") @db.Char(3)
+  priceMinor    Int
+  stockQuantity Int         @default(0)
+  imageKeys     String[]    @default([])
+  suitableFor   PetSpecies[]
+  isPublished   Boolean     @default(false)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  orderItems    OrderItem[]
+  @@index([isPublished, category])
+}
+
+model Order {
+  id                    String      @id @default(cuid())
+  userId                String
+  user                  User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  status                OrderStatus @default(PENDING)
+  currency              String      @db.Char(3)
+  subtotalMinor         Int
+  shippingMinor         Int         @default(0)
+  taxMinor              Int         @default(0)
+  totalMinor            Int
+  paymentProvider       String?
+  providerReference     String?     @unique
+  shippingAddress       Json
+  createdAt             DateTime    @default(now())
+  updatedAt             DateTime    @updatedAt
+  items                 OrderItem[]
+  @@index([userId, createdAt])
+}
+
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity       Int
+  unitPriceMinor Int
+  productName    String  @db.VarChar(160)
+  @@index([orderId])
+}
+
+model Reminder {
+  id          String   @id @default(cuid())
+  petId       String
+  pet         Pet      @relation(fields: [petId], references: [id], onDelete: Cascade)
+  title       String   @db.VarChar(120)
+  details     String?  @db.Text
+  dueAt       DateTime
+  completedAt DateTime?
+  notifiedAt  DateTime?
+  createdAt   DateTime @default(now())
+  @@index([petId, dueAt])
+  @@index([dueAt, completedAt, notifiedAt])
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String   @db.VarChar(80)
+  title     String   @db.VarChar(140)
+  body      String   @db.VarChar(300)
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  @@index([userId, readAt, createdAt])
+}
+
+model NewsletterSubscription {
+  id          String    @id @default(cuid())
+  email       String    @unique
+  verifiedAt  DateTime?
+  unsubscribedAt DateTime?
+  verifyTokenHash String? @unique
+  verifyExpiresAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorId     String?
+  actor       User?    @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  action      String   @db.VarChar(100)
+  resource    String   @db.VarChar(100)
+  resourceId  String?
+  metadata    Json     @default("{}")
+  ipAddress   String?
+  createdAt   DateTime @default(now())
+  @@index([actorId, createdAt])
+  @@index([resource, resourceId])
+}

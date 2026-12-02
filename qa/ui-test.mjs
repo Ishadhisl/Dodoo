@@ -1,0 +1,611 @@
+// Full UI test for Dodoo, driven through headless Chrome (CDP). Runs against the isolated QA server only.
+//   node --experimental-websocket ui-test.mjs <outDir> <sweep|flows>
+import { spawn, execFileSync } from "node:child_process";
+import { writeFileSync, mkdirSync } from "node:fs";
+
+const OUT = process.argv[2];
+const MODE = process.argv[3] || "flows";
+const SITE = "http://localhost:3100";
+const MAILPIT = "http://localhost:8025";
+const PORT = 9335;
+const RUN = Date.now().toString(36);
+mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---------------------------------------------------------------- Chrome + CDP
+const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", [
+  "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${OUT}/profile-${MODE}`,
+  "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--window-size=1280,900", "about:blank"
+], { stdio: "ignore" });
+const getJson = async (p) => { for (let i = 0; i < 40; i++) { try { return await (await fetch(`http://127.0.0.1:${PORT}${p}`)).json(); } catch { await sleep(250); } } throw new Error("Chrome did not start"); };
+function connect(url) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url); let id = 0; const pending = new Map(); const listeners = [];
+    ws.onmessage = (m) => { const x = JSON.parse(m.data); if (x.id && pending.has(x.id)) { const { res, rej } = pending.get(x.id); pending.delete(x.id); if (x.error) rej(new Error(x.error.message)); else res(x.result); } else listeners.forEach((l) => l(x)); };
+    ws.onopen = () => resolve({ send: (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); }), on: (f) => listeners.push(f) });
+    ws.onerror = reject;
+  });
+}
+
+// ---------------------------------------------------------------- state, helpers
+let step = "init";
+const problems = [];      // console errors, exceptions, failed requests (tagged with the step that caused them)
+const navRequests = [];   // document navigations (to see where a form submit goes)
+const results = [];       // test results
+const sweepRows = [];     // button sweep rows
+const note = (kind, text) => problems.push({ step, kind, text: String(text).slice(0, 260) });
+
+const version = await getJson("/json/version");
+const browser = await connect(version.webSocketDebuggerUrl);
+const page = await connect((await getJson("/json/list")).find((t) => t.type === "page").webSocketDebuggerUrl);
+page.on((m) => {
+  if (m.method === "Runtime.exceptionThrown") note("exception", m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") note("console.error", m.params.args.map((a) => a.value ?? a.description).join(" "));
+  if (m.method === "Log.entryAdded" && m.params.entry.level === "error") note("log.error", `${m.params.entry.text} ${m.params.entry.url || ""}`);
+  if (m.method === "Network.responseReceived" && m.params.response.status >= 400 && m.params.response.url.startsWith(SITE)) note("http" + m.params.response.status, m.params.response.url.replace(SITE, ""));
+  if (m.method === "Network.loadingFailed" && !m.params.canceled) note("net-failed", `${m.params.errorText} ${m.params.type}`);
+  if (m.method === "Network.requestWillBeSent" && m.params.type === "Document") navRequests.push(m.params.request.url);
+});
+for (const d of ["Page", "Runtime", "Log", "Network", "DOM"]) await page.send(`${d}.enable`);
+await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+await page.send("Network.setBlockedURLs", { urls: ["*payhere.lk*"] });
+await browser.send("Browser.grantPermissions", { origin: SITE, permissions: ["geolocation"] });
+
+const js = async (expression) => {
+  const r = await page.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception?.description || r.exceptionDetails.text).split("\n")[0]);
+  return r.result.value;
+};
+const waitFor = async (cond, ms = 8000, label = cond) => { const t = Date.now(); while (Date.now() - t < ms) { try { const v = await js(cond); if (v) return v; } catch { /* page navigating */ } await sleep(200); } throw new Error(`timeout waiting for: ${String(label).slice(0, 90)}`); };
+const shot = async (name) => { try { const r = await page.send("Page.captureScreenshot", { format: "png" }); writeFileSync(`${OUT}/${name}.png`, Buffer.from(r.data, "base64")); } catch { /* ignore */ } };
+const q = JSON.stringify;
+const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+let ipCounter = 10;
+const newIp = async () => { ipCounter++; await page.send("Network.setExtraHTTPHeaders", { headers: { "x-forwarded-for": `10.99.${Math.floor(ipCounter / 250)}.${ipCounter % 250}` } }); };
+
+const go = async (url, settle = 1500) => {
+  await page.send("Page.navigate", { url });
+  await sleep(300);
+  await waitFor("document.readyState==='complete'", 15000).catch(() => {});
+  await sleep(settle);
+};
+const exists = (sel) => js(`!!document.querySelector(${q(sel)})`);
+const text = (sel) => js(`(document.querySelector(${q(sel)})?.innerText||'').trim()`);
+const clickSel = async (sel) => { ok(await js(`(()=>{const e=document.querySelector(${q(sel)});if(!e)return false;e.click();return true})()`), `click: not found ${sel}`); };
+const clickText = async (t, root = "document") => {
+  const r = await js(`(()=>{const k=${q(t.toLowerCase())};const els=[...${root}.querySelectorAll('button,a,[role=button],summary')].filter(e=>e.offsetParent!==null&&(((e.innerText||'')+' '+(e.getAttribute('aria-label')||'')).toLowerCase().includes(k)));if(!els.length)return false;els[0].click();return true})()`);
+  ok(r, `click: no visible control with text "${t}"`);
+};
+const fill = async (sel, value) => ok(await js(`(()=>{const e=document.querySelector(${q(sel)});if(!e)return false;const set=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set;set.call(e,${q(value)});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`), `fill: not found ${sel}`);
+const submit = async (sel) => ok(await js(`(()=>{const f=document.querySelector(${q(sel)});if(!f)return false;f.requestSubmit();return true})()`), `submit: not found ${sel}`);
+const modalOpen = () => exists("#modal-root .modal");
+const modalText = () => text("#modal-root .modal");
+const key = async (k, code, vk) => { for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
+const closeModal = async () => { if (await modalOpen()) { await clickSel("#modal-root .modal-close"); await sleep(250); } };
+const waitModal = (re, ms = 8000) => waitFor(`/${re}/i.test(document.querySelector('#modal-root .modal')?.innerText||'')`, ms, `modal text /${re}/`);
+const waitToast = (re, ms = 8000) => waitFor(`(()=>{const t=document.querySelector('.toast');return t&&t.classList.contains('show')&&/${re}/i.test(t.textContent)})()`, ms, `toast /${re}/`);
+
+async function T(id, title, fn) {
+  if (process.env.ONLY && !process.env.ONLY.split(',').includes(id)) return;
+  step = `${id} ${title}`;
+  const t0 = Date.now();
+  try { await fn(); results.push({ id, title, status: "PASS", ms: Date.now() - t0 }); console.log("PASS", id, title); }
+  catch (e) { results.push({ id, title, status: "FAIL", ms: Date.now() - t0, detail: String(e.message).slice(0, 300) }); console.log("FAIL", id, title, "->", e.message); await shot(`FAIL-${id.replace(/[^a-z0-9]/gi, "_")}`); await closeModal().catch(() => {}); }
+}
+
+// Mailpit helpers (emails of the QA server land there)
+async function mailLink(to, pattern, ms = 20000) {
+  const t = Date.now();
+  while (Date.now() - t < ms) {
+    const list = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`)).json()).messages ?? [];
+    for (const m of list) {
+      const full = await (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json();
+      const links = [...(full.HTML || "").matchAll(/href="([^"]+)"/g)].map((x) => x[1].replace(/&amp;/g, "&"));
+      const hit = links.find((l) => pattern.test(l));
+      if (hit) return hit;
+    }
+    await sleep(400);
+  }
+  return null;
+}
+const psql = (sql) => execFileSync("docker", ["exec", "dodoo-postgres-1", "psql", "-U", "dodoo", "-d", "dodoo_qa", "-tAc", sql], { encoding: "utf8" }).trim();
+
+// UI flows used by several tests
+async function uiSignUp(name, email, pw) {
+  await newIp(); await go(SITE);
+  await clickSel('[data-action="account"]'); await waitModal("welcome to dodoo");
+  await clickText("Create an account", "document.querySelector('#modal-root')"); await waitFor("!!document.querySelector('#account-form[data-mode=signup]')");
+  await fill("#account-form input[name=name]", name); await fill("#account-form input[name=email]", email); await fill("#account-form input[name=password]", pw);
+  await submit("#account-form"); await waitModal("check your email", 12000);
+  const link = await mailLink(email, /verify-email/); ok(link, "verification email never arrived in Mailpit");
+  await go(link, 2000);
+}
+async function uiSignIn(email, pw, first) {
+  await newIp(); await go(SITE);
+  const label = await text(".account-label");
+  if (label === first) return;
+  if (label !== "My account") await uiSignOut();
+  await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#account-form')");
+  await fill("#account-form input[name=email]", email); await fill("#account-form input[name=password]", pw);
+  await submit("#account-form");
+  await waitFor(`document.querySelector('.account-label')?.textContent.trim()===${q(first)}`, 12000, "header shows the signed-in name");
+}
+async function uiSignOut() { await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#signout-button')"); await clickSel("#signout-button"); await waitFor("document.querySelector('.account-label')?.textContent.trim()==='My account'", 8000, "signed out"); }
+
+// ================================================================ SWEEP: click every control on the landing page
+async function sweep() {
+  await go(SITE, 3500);
+  const LIST = `(()=>[...document.querySelectorAll('button,a[href],summary,[role=button]')].filter(e=>!e.closest('#modal-root')&&e.offsetParent!==null&&!e.disabled))()`;
+  const describe = `(els)=>els.map((e,i)=>({i,tag:e.tagName.toLowerCase(),label:((e.innerText||'').trim()||e.getAttribute('aria-label')||e.className||'').replace(/\\s+/g,' ').slice(0,48),href:e.getAttribute('href')||'',action:e.dataset.action||''}))`;
+  const list = await js(`(${describe})(${LIST})`);
+  console.log("controls found:", list.length);
+  for (const el of list) {
+    step = `sweep #${el.i} ${el.tag} "${el.label}"`;
+    const row = { n: el.i + 1, kind: el.tag, label: el.label, target: el.href || el.action || "", effect: "", verdict: "" };
+    try {
+      const external = /^(mailto:|tel:|https?:)/.test(el.href);
+      if (external) {
+        row.effect = "external link (not clicked)"; row.verdict = /^mailto:[^@\s]+@[^@\s]+$/.test(el.href) || /^https?:\/\/\S+$/.test(el.href) ? "OK" : "CHECK";
+        sweepRows.push(row); continue;
+      }
+      if (el.href.startsWith("#") && el.href.length > 1) {
+        row.effect = `scroll to ${el.href}`; row.verdict = (await js("localStorage.clear(); 1"), await go(SITE, 800), await exists(el.href)) ? "OK" : "BROKEN (no such section)";
+        sweepRows.push(row); continue;
+      }
+      if (el.href.startsWith("/")) {
+        const status = await js(`fetch(${q(el.href)}).then(r=>r.status)`);
+        row.effect = `opens ${el.href} (HTTP ${status})`; row.verdict = status === 200 ? "OK" : "BROKEN";
+        sweepRows.push(row); continue;
+      }
+      await js("localStorage.clear(); 1");
+      await go(SITE, 2600);
+      await page.send("Emulation.setGeolocationOverride", { latitude: 6.9271, longitude: 79.8612, accuracy: 30 });
+      await js(`(()=>{window.__mut=0;new MutationObserver(m=>{window.__mut+=m.length}).observe(document.body,{childList:true,subtree:true,attributes:true});window.__url=location.href;window.__hash=location.hash;1})()`);
+      const clicked = await js(`(()=>{const els=${LIST};const e=els[${el.i}];if(!e)return 'gone';
+        if(e.closest('#care-search')) document.querySelector('#location-input').value='Colombo';
+        if(e.closest('#newsletter-form')) document.querySelector('#newsletter-email').value='qa-sweep-${RUN}@example.test';
+        e.click();return 'ok'})()`);
+      if (clicked === "gone") { row.effect = "element not present on reload"; row.verdict = "SKIP"; sweepRows.push(row); continue; }
+      await sleep(el.action === "location" || el.label.toLowerCase().includes("find care") ? 7000 : 1100);
+      const eff = await js(`(()=>{const t=document.querySelector('.toast');const m=document.querySelector('#modal-root .modal');return {modal:m?(m.querySelector('h2')?.innerText||'dialog'):'',toast:t&&t.classList.contains('show')?t.textContent.slice(0,60):'',hash:location.hash!==window.__hash?location.hash:'',url:location.href!==window.__url?location.pathname:'',mut:window.__mut,care:(document.querySelector('.care-result')?.innerText||'').slice(0,50),news:(document.querySelector('.newsletter-status')?.innerText||'').slice(0,50)}})()`);
+      const parts = [];
+      if (eff.modal) parts.push(`dialog "${eff.modal}"`);
+      if (eff.toast) parts.push(`toast "${eff.toast}"`);
+      if (eff.hash) parts.push(`moved to ${eff.hash}`);
+      if (eff.url) parts.push(`navigated ${eff.url}`);
+      if (eff.news) parts.push(`status "${eff.news}"`);
+      if (!parts.length && eff.mut > 3) parts.push(`page updated (${eff.mut} DOM changes)`);
+      row.effect = parts.join("; ") || "NO VISIBLE EFFECT";
+      row.verdict = parts.length ? "OK" : "NO EFFECT";
+      sweepRows.push(row);
+    } catch (e) { row.effect = `error: ${e.message}`.slice(0, 120); row.verdict = "ERROR"; sweepRows.push(row); }
+  }
+}
+
+// ================================================================ FLOWS
+async function flows() {
+  const pw = "Passw0rd!UiQa1";
+  const A = { name: "Owner Anna", email: `qa-ui-anna-${RUN}@example.test`, first: "Owner" };
+  const B = { name: "Buyer Bimal", email: `qa-ui-bimal-${RUN}@example.test`, first: "Buyer" };
+  const E = { name: "Admin Eshan", email: `qa-ui-eshan-${RUN}@example.test`, first: "Admin" };
+
+  // ---------- Page basics
+  await T("A1", "Page loads: title, one h1, landmarks, language", async () => {
+    await go(SITE);
+    const r = await js(`({title:document.title,h1:document.querySelectorAll('h1').length,header:!!document.querySelector('header'),nav:!!document.querySelector('nav'),main:!!document.querySelector('main'),footer:!!document.querySelector('footer'),lang:document.documentElement.lang})`);
+    ok(/Dodoo/.test(r.title) && r.h1 === 1 && r.header && r.nav && r.main && r.footer && r.lang === "en", JSON.stringify(r));
+  });
+  await T("A2", "Brand fonts (DM Sans, Manrope) load", async () => {
+    const r = await js(`document.fonts.ready.then(()=>[...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family.replace(/"/g,'')))`);
+    ok(r.some((f) => /DM Sans/i.test(f)) && r.some((f) => /Manrope/i.test(f)), `loaded: ${r.join(",")}`);
+  });
+  await T("A3", "Server-rendered HTML has cards, brand 'Dodoo.' and current year", async () => {
+    const html = await (await fetch(SITE)).text();
+    const n = (re) => (html.match(re) || []).length;
+    ok(n(/class="pet-card"/g) >= 1 && n(/class="product-card"/g) >= 1 && n(/class="article-card"/g) >= 1, "cards missing in server HTML");
+    ok(html.includes(`© ${new Date().getFullYear()} Dodoo`) && /Dodoo<span class="brand-period">/.test(html), "year/brand wrong");
+  });
+  await T("A4", "Every image on the home page loads (lazy images included)", async () => {
+    await go(SITE, 1000);
+    const h = await js("document.body.scrollHeight");
+    for (let y = 0; y < h; y += 500) { await js(`window.scrollTo(0,${y});1`); await sleep(220); }
+    await sleep(1500);
+    const bad = await js(`[...document.images].filter(i=>!(i.complete&&i.naturalWidth>0)).map(i=>i.src.slice(-60))`);
+    ok(bad.length === 0, `${bad.length} broken: ${bad.join(" | ")}`);
+  });
+  await T("A5", "No sideways scrolling (desktop)", async () => { await go(SITE, 800); ok(!(await js("document.documentElement.scrollWidth>innerWidth")), "page wider than window"); });
+  await T("A6", "Skip-to-content link is the first Tab stop", async () => { await go(SITE, 800); await key("Tab", "Tab", 9); ok(await js("document.activeElement?.classList.contains('skip-link')"), "first Tab did not focus skip link"); });
+  await T("A7", "Background is light green with paw pattern", async () => {
+    const r = await js(`(()=>{const s=getComputedStyle(document.body);return {c:s.backgroundColor,img:s.backgroundImage.slice(0,20)}})()`);
+    ok(r.c === "rgb(242, 247, 231)" && r.img.startsWith("url("), JSON.stringify(r));
+  });
+
+  // ---------- Dialog behaviour
+  await T("B1", "Dialog: labelled, Escape still works after Tab, focus returns", async () => {
+    await go(SITE, 1200); await js("document.querySelector('[data-action=\"account\"]').focus();1"); await clickSel('[data-action="account"]'); await waitModal("welcome to dodoo");
+    const a = await js(`(()=>{const d=document.querySelector('#modal-root .modal');return {role:d.getAttribute('role'),modal:d.getAttribute('aria-modal'),lab:d.getAttribute('aria-labelledby'),inside:d.contains(document.activeElement)}})()`);
+    ok(a.role === "dialog" && a.modal === "true" && a.lab && a.inside, JSON.stringify(a));
+    await key("Tab", "Tab", 9); await key("Escape", "Escape", 27); await sleep(300);
+    ok(!(await modalOpen()), "Escape did not close dialog after Tab");
+    ok(await js(`document.activeElement?.dataset.action==='account'`), "focus did not return to the button");
+  });
+  await T("B2", "Dialog: Tab key stays trapped inside", async () => {
+    await clickSel('[data-action="search"]'); await waitModal("what are you looking for");
+    for (let i = 0; i < 9; i++) { await key("Tab", "Tab", 9); ok(await js("document.querySelector('#modal-root .modal').contains(document.activeElement)"), `focus escaped on Tab #${i + 1}`); }
+    await key("Escape", "Escape", 27);
+  });
+  await T("B3", "Dialog closes with the × button and by clicking outside", async () => {
+    await clickSel('[data-action="cart"]'); await waitModal("little finds"); await clickSel("#modal-root .modal-close"); await sleep(250); ok(!(await modalOpen()), "× did not close");
+    await clickSel('[data-action="cart"]'); await waitModal("little finds");
+    await js(`document.querySelector('#modal-root .modal-backdrop').dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));1`); await sleep(250); ok(!(await modalOpen()), "backdrop click did not close");
+  });
+
+  // ---------- Search
+  for (const [word, hash] of [["vet", "#care"], ["shop", "#shop"], ["article", "#articles"], ["adopt", "#adoption"], ["sick", "#health"]]) {
+    await T("C" + word, `Search "${word}" jumps to ${hash}`, async () => {
+      await go(SITE, 1000); await clickSel('[data-action="search"]'); await waitModal("what are you looking for");
+      await fill("#site-search input", word); await submit("#site-search"); await sleep(600);
+      ok((await js("location.hash")) === hash && !(await modalOpen()), `hash=${await js("location.hash")}`);
+    });
+  }
+  await T("C-none", "Search with no match says so (does not guess)", async () => {
+    await clickSel('[data-action="search"]'); await waitModal("what are you looking for"); await fill("#site-search input", "zzzzqq"); await submit("#site-search");
+    await waitFor(`/nothing matched/i.test(document.querySelector('#search-status')?.innerText||'')`); await closeModal();
+  });
+
+  // ---------- Account (signed out)
+  await T("D1", "Sign-in with wrong password shows an error and re-enables the button", async () => {
+    await newIp(); await go(SITE, 1000); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#account-form')");
+    await fill("#account-form input[name=email]", "nobody@example.test"); await fill("#account-form input[name=password]", "WrongPassword1!"); await submit("#account-form");
+    await waitFor(`(document.querySelector('#account-status')?.innerText||'').length>3`); ok(await js("!document.querySelector('#account-form button[type=submit]').disabled"), "button stayed disabled");
+    await closeModal();
+  });
+  await T("D2", "Sign-up: password shorter than 8 characters is blocked by the form", async () => {
+    await go(SITE, 1000); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#account-form')"); await clickText("Create an account", "document.querySelector('#modal-root')");
+    await waitFor("!!document.querySelector('#account-form[data-mode=signup]')");
+    await fill("#account-form input[name=name]", "Short Pw"); await fill("#account-form input[name=email]", `qa-short-${RUN}@example.test`); ok((await js("document.querySelector('#account-form input[name=password]').getAttribute('minlength')")) === "8", "password field has no minlength=8");
+    const r = await js(`fetch('/api/auth/sign-up/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Short Pw',email:'qa-short2-${RUN}@example.test',password:'abc',callbackURL:location.origin})}).then(async r=>({status:r.status}))`);
+    ok(r.status >= 400 && r.status < 500, `server accepted a 3-character password (HTTP ${r.status})`);await closeModal(); });
+  await T("D3", "'Forgot your password' → reset email → reset page → new password works", async () => {
+    await uiSignUp("Reset Rita", `qa-ui-reset-${RUN}@example.test`, pw);
+    const email = `qa-ui-reset-${RUN}@example.test`;
+    await newIp(); await go(SITE, 1000); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#account-form')");
+    await clickText("Reset it", "document.querySelector('#modal-root')"); await waitFor("!!document.querySelector('#reset-form')");
+    await fill("#reset-form input[name=email]", email); await submit("#reset-form"); await waitModal("if that email is registered");
+    const link = await mailLink(email, /reset-password/); ok(link, "reset email missing");
+    await go(link, 1500);
+    await waitFor("!!document.querySelector('input[name=password]')");
+    ok(/Dodoo/.test(await text(".brand")) && !/dodoo\./.test(await text(".brand")), "reset page brand is not 'Dodoo.'");
+    await fill("input[name=password]", "N3wPassw0rd!UiQa"); await fill("input[name=confirm]", "N3wPassw0rd!UiQa"); await submit("form");
+    await waitFor(`/password has been changed/i.test(document.body.innerText)`, 8000, "reset success message");
+    await uiSignIn(email, "N3wPassw0rd!UiQa", "Reset"); await uiSignOut();
+  });
+
+  await T("D4", "Signing in with an unverified account explains it and sends a new verification email", async () => {
+    const email = `qa-ui-unverified-${RUN}@example.test`;
+    await newIp(); await go(SITE, 800);
+    await js(`fetch('/api/auth/sign-up/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'Unverified Una',email:'${email}',password:'Passw0rd!UiQa1',callbackURL:location.origin})}).then(r=>r.status)`);
+    ok(await mailLink(email, /verify-email/), "no first verification email");
+    const countMails = async () => ((await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${email}" subject:"Verify"`)}`)).json()).messages ?? []).length;
+    const before = await countMails();
+    await newIp(); await go(SITE, 800); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#account-form')");
+    await fill("#account-form input[name=email]", email); await fill("#account-form input[name=password]", "Passw0rd!UiQa1"); await submit("#account-form");
+    await waitFor(`/isn.t verified yet/i.test(document.querySelector('#account-status')?.innerText||'')`, 10000, "friendly 'not verified' message");
+    for (let i = 0; i < 20 && (await countMails()) <= before; i++) await sleep(400);
+    ok((await countMails()) > before, "no new verification email after the sign-in attempt");
+    await closeModal();
+  });
+
+  await T("D5", "Password eye icon shows and hides the password (sign-in and sign-up)", async () => {
+    await go(SITE, 1000); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#account-form .pw-toggle')");
+    await fill("#account-form input[name=password]", "MySecret123");
+    ok((await js("document.querySelector('#account-form input[name=password]').type")) === "password", "password should start hidden");
+    await clickSel("#account-form .pw-toggle"); await shot("shot-password-eye");
+    ok((await js("document.querySelector('#account-form input[name=password]').type")) === "text" && (await js("document.querySelector('#account-form .pw-toggle').getAttribute('aria-pressed')")) === "true", "eye did not reveal the password");
+    ok((await js("document.querySelector('#account-form input[name=password]').value")) === "MySecret123", "typed password was lost");
+    await clickSel("#account-form .pw-toggle");
+    ok((await js("document.querySelector('#account-form input[name=password]').type")) === "password", "eye did not hide the password again");
+    await clickText("Create an account", "document.querySelector('#modal-root')"); await waitFor("!!document.querySelector('#account-form[data-mode=signup] .pw-toggle')");
+    await closeModal();
+  });
+  await T("D6", "'Make Dodoo yours' check-boxes are laid out in two tidy columns", async () => {
+    await go(SITE, 800); await js("localStorage.clear();1"); await go(SITE, 2500); await clickSel("#personalise-yes"); await waitModal("make dodoo yours");
+    const r = await js(`(()=>{const f=[...document.querySelectorAll('#prefs-form fieldset')];const rows=f.map(x=>{const l=[...x.querySelectorAll('label')];const ys=new Set(l.map(e=>Math.round(e.getBoundingClientRect().top)));return {labels:l.length,rows:ys.size,wide:l.every(e=>e.getBoundingClientRect().width>80)}});const box=document.querySelector('#prefs-form input[type=checkbox]').getBoundingClientRect();return {rows,box:Math.round(box.width)}})()`);
+    await shot("shot-personalise"); ok(r.rows.length === 2 && r.rows.every((x) => x.labels === 4 && x.rows === 2 && x.wide) && r.box >= 18, JSON.stringify(r)); await closeModal();
+  });
+
+  // ---------- Cart (signed out)
+  await T("E1", "Cart: add the same product twice, quantity, total, remove", async () => {
+    await go(SITE, 1000); await js("localStorage.removeItem('dodoo-cart');1"); await go(SITE, 1200);
+    await clickSel("[data-product='0']"); await clickSel("[data-product='0']"); await sleep(300);
+    ok((await text(".cart-count")) === "2", `count=${await text(".cart-count")}`);
+    await clickSel('[data-action="cart"]'); await waitModal("little finds");
+    ok(/LKR/.test(await modalText()), "prices are not in LKR");
+    await clickSel("[data-qty='0'][data-delta='1']"); await waitFor("document.querySelector('.cart-count').textContent==='3'");
+    await clickSel("[data-qty='0'][data-delta='-1']"); await waitFor("document.querySelector('.cart-count').textContent==='2'");
+    await clickSel("[data-remove='0']"); await waitFor("document.querySelector('.cart-count').textContent==='0'"); ok(/taking a little nap/i.test(await modalText()), "empty-cart message missing"); await closeModal();
+  });
+  await T("E2", "Checkout while signed out asks you to sign in", async () => {
+    await clickSel("[data-product='1']"); await clickSel('[data-action="cart"]'); await waitModal("little finds"); await clickSel("#checkout-button");
+    await waitModal("welcome to dodoo"); ok(/sign in to check out/i.test(await modalText()), "no sign-in prompt"); await closeModal();
+  });
+
+  // ---------- Care centers
+  await T("F1", "Care search by city (Colombo): map, cards, status, hours, directions link", async () => {
+    await go(SITE, 1200); await fill("#location-input", "Colombo"); await submit("#care-search"); await waitFor("document.querySelectorAll('.care-card').length>=2", 12000);
+    await waitFor("document.querySelectorAll('.map-pin').length>=2", 12000, "map pins");
+    const r = await js(`({cards:document.querySelectorAll('.care-card').length,status:[...document.querySelectorAll('.care-card .status')].map(e=>e.innerText),dir:[...document.querySelectorAll('.care-card a')].some(a=>/google\\.com\\/maps\\/dir/.test(a.href)),tile:!!document.querySelector('.leaflet-tile-loaded')})`);
+    ok(r.status.every((s) => /open|closed|hours/i.test(s)) && r.dir, JSON.stringify(r));
+    await clickText("Opening hours", "document.querySelector('#modal-root')"); ok(await js("!!document.querySelector('.care-card details[open] .hours-list')"), "hours did not expand");
+    await closeModal();
+  });
+  await T("F2", "Care search by postcode (00700) finds the clinic", async () => {
+    await fill("#location-input", "00700"); await submit("#care-search"); await waitFor("document.querySelectorAll('.care-card').length===1", 10000); await closeModal();
+  });
+  await T("F3", "Care search with no data (Kurunegala) shows the Google Map fallback", async () => {
+    await fill("#location-input", "Kurunegala"); await submit("#care-search"); await waitFor("!!document.querySelector('iframe.care-map-google')", 10000);
+    ok(/Vet clinics/i.test(await modalText()) && /not verified by Dodoo/i.test(await modalText()), "heading/disclaimer missing"); await closeModal();
+  });
+  await T("F4", "Search box needs at least 2 characters (no empty request)", async () => {
+    await fill("#location-input", "a"); await submit("#care-search"); await sleep(600); ok(!(await modalOpen()), "opened a dialog for 1 character"); await fill("#location-input", "");
+  });
+  await T("F5", "'Use my location' (Colombo GPS) shows nearest clinics with distance", async () => {
+    await page.send("Emulation.setGeolocationOverride", { latitude: 6.9271, longitude: 79.8612, accuracy: 30 });
+    await go(SITE, 1000); await clickSel('[data-action="location"]'); await waitFor("document.querySelectorAll('.care-card').length>=2", 15000);
+    ok(/km away/.test(await modalText()), "no distance shown"); await closeModal();
+  });
+  await T("F6", "'Use my location' (Kurunegala GPS) shows Google Map for your spot", async () => {
+    await page.send("Emulation.setGeolocationOverride", { latitude: 7.4863, longitude: 80.3647, accuracy: 30 });
+    await go(SITE, 1000); await clickSel('[data-action="location"]'); await waitFor("!!document.querySelector('iframe.care-map-google')", 15000);
+    ok(/ll=7\.4863,80\.3647/.test(await js("document.querySelector('iframe.care-map-google').src")), "iframe not centred on the GPS point"); await closeModal();
+  });
+
+  // ---------- Health assistant
+  await T("G1", "Chatbot: urgent English message → emergency alert (no AI)", async () => {
+    await go(SITE, 1000); await clickSel('[data-action="health"]'); await waitModal("ask dodoo");
+    await fill("#health-message", "My dog can’t stand up and ate chocolate"); await submit("#health-form");
+    await waitFor("!!document.querySelector('.assistant-bubble[role=alert]')", 15000); ok(/emergency/i.test(await text(".assistant-bubble[role=alert]")), "no emergency wording");
+  });
+  await T("G2", "Chatbot: urgent Sinhala message → emergency alert", async () => {
+    await fill("#health-message", "මගේ බල්ලාට හුස්ම ගන්න අමාරුයි"); await submit("#health-form");
+    await waitFor("document.querySelectorAll('.assistant-bubble[role=alert]').length>=2", 15000);
+  });
+  await T("G3", "Chatbot: normal question → Gemini answer", async () => {
+    await closeModal(); await clickSel('[data-action="health"]'); await waitModal("ask dodoo");
+    await fill("#health-message", "What vaccines does a puppy need?"); await submit("#health-form");
+    await waitFor("/Gemini/i.test(document.querySelector('#ai-mode')?.innerText||'')", 60000, "'Answers by Dodoo AI (Gemini)' note");
+    ok((await js("document.querySelectorAll('.assistant-bubble').length")) >= 2, "no answer bubble");
+  });
+  await T("G4", "Chatbot photos: valid PNG accepted, text file and 4 files rejected", async () => {
+    await closeModal(); await clickSel('[data-action="health"]'); await waitModal("ask dodoo");
+    const png = `${OUT}/ok.png`; writeFileSync(png, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64"));
+    const txt = `${OUT}/bad.txt`; writeFileSync(txt, "not an image");
+    const doc = await page.send("DOM.getDocument", { depth: 0 }); const node = await page.send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: "#health-files" });
+    await page.send("DOM.setFileInputFiles", { files: [txt], nodeId: node.nodeId }); await waitToast("up to 3 jpg", 4000);
+    ok((await js("document.querySelector('#health-files').files.length")) === 0, "text file was kept");
+    await page.send("DOM.setFileInputFiles", { files: [png], nodeId: node.nodeId }); await sleep(400);
+    ok((await js("document.querySelector('#health-files').files.length")) === 1, "valid PNG rejected");
+    await page.send("DOM.setFileInputFiles", { files: [png, png, png, png], nodeId: node.nodeId }); await waitToast("up to 3|three", 4000);
+    await page.send("DOM.setFileInputFiles", { files: [png], nodeId: node.nodeId });
+    await fill("#health-message", "Is this skin spot normal?"); await submit("#health-form");
+    await waitFor("document.querySelectorAll('.assistant-bubble').length>=2", 60000, "answer after photo question"); await closeModal();
+  });
+
+  // ---------- Personalise / feed
+  await T("H1", "First visit shows a small 'Make Dodoo yours' card (not a popup)", async () => {
+    await go(SITE, 800); await js("localStorage.clear();1"); await go(SITE, 2500);
+    ok(await exists("#personalise-yes") && !(await modalOpen()), "card missing or popup opened");
+  });
+  await T("H2", "Personalise → choose pets/city → 'For you' shows picture cards", async () => {
+    await clickSel("#personalise-yes"); await waitModal("make dodoo yours");
+    await js(`document.querySelector('#prefs-form input[value=DOG]').checked=true;document.querySelector('#prefs-form input[value=adopt]').checked=true;document.querySelector('#prefs-form input[value=health]').checked=true;1`);
+    await fill("#prefs-form input[name=city]", "Colombo"); await submit("#prefs-form"); await waitFor("document.querySelectorAll('#for-you .feed-card').length>=2", 8000);
+    await sleep(1500); const r = await js(`({cards:document.querySelectorAll('#for-you .feed-card').length,imgs:[...document.querySelectorAll('#for-you .feed-card img')].filter(i=>i.complete&&i.naturalWidth>0).length})`);
+    ok(r.cards >= 2 && r.imgs >= 2, JSON.stringify(r));
+  });
+  await T("H3", "'Change my interests' reopens the questions; 'No thanks' hides the card", async () => {
+    await clickSel("#edit-prefs"); await waitModal("make dodoo yours"); await closeModal();
+    await js("localStorage.clear();1"); await go(SITE, 2500); await clickSel("#personalise-no"); await sleep(800);
+    ok(await exists("#for-you .feed-card") && !(await exists("#personalise-yes")), "feed did not replace the card");
+  });
+
+  await T("H4", "Interests 'Birds' and 'Small animals' show those pets with details, and matching shop items", async () => {
+    await go(SITE, 800); await js("localStorage.setItem('dodoo-prefs', JSON.stringify({species:['BIRD','SMALL_ANIMAL'],city:'',interests:['adopt','shop']}));1"); await go(SITE, 3500);
+    await js("document.querySelector('#for-you').scrollIntoView();1"); await sleep(1500); await shot("shot-for-you-birds");
+    const r = await js(`[...document.querySelectorAll('#for-you .feed-card')].map(c=>({tag:c.querySelector('.feed-tag').innerText,title:c.querySelector('strong').innerText,sub:c.querySelector('small').innerText}))`);
+    const pets = r.filter((c) => c.tag === "ADOPT");
+    ok(pets.length >= 4 && pets.every((c) => /old/.test(c.sub) && /(bird|songbird|rabbit|hamster|guinea|small animal)/i.test(c.sub)), "pets without details: " + JSON.stringify(pets));
+    ok(!pets.some((c) => /Dog|Cat|beagle|Indie|Mixed/i.test(c.sub)), "a dog/cat leaked into the bird/small-animal feed");
+    const shop = r.filter((c) => c.tag === "SHOP"); ok(shop.length >= 2 && shop.every((c) => /bird|hay|hamster/i.test(c.title)), "shop items not matching: " + JSON.stringify(shop));
+  });
+
+  // ---------- Adoption cards
+  await T("I1", "Heart button toggles and is remembered after reload", async () => {
+    await go(SITE, 1200); await clickSel("[data-save='0']"); await sleep(300); ok(await js("document.querySelector('[data-save=\"0\"]').getAttribute('aria-pressed')==='true'"), "not saved");
+    await go(SITE, 1200); ok(await js("document.querySelector('[data-save=\"0\"]').getAttribute('aria-pressed')==='true'"), "not remembered");
+    await clickSel("[data-save='0']"); await sleep(300);
+  });
+  await T("I2", "'Ask about' while signed out asks you to sign in", async () => {
+    await clickSel("[data-inquire='0']"); await waitModal("welcome to dodoo"); ok(/sign in to send a message/i.test(await modalText()), "no prompt"); await closeModal();
+  });
+
+  // ---------- Newsletter
+  await T("J1", "Newsletter: invalid email is blocked by the form", async () => {
+    await go(SITE, 1000); await fill("#newsletter-email", "not-an-email"); ok(await js("document.querySelector('#newsletter-form').checkValidity()===false"), "accepted a bad email");
+  });
+  await T("J2", "Newsletter: sign up → email with confirm link → confirmed", async () => {
+    await newIp(); const email = `qa-ui-news-${RUN}@example.test`; await go(SITE, 1000);
+    await fill("#newsletter-email", email); await submit("#newsletter-form"); await waitFor(`/check your inbox/i.test(document.querySelector('.newsletter-status')?.innerText||'')`);
+    const link = await mailLink(email, /newsletter\/confirm/); ok(link, "confirmation email missing");
+    await go(link, 2000); ok(/subscribed/i.test(await text(".newsletter-status")), `status="${await text(".newsletter-status")}"`);
+  });
+  await T("J3", "Newsletter: unsubscribe link in the email works", async () => {
+    const email = `qa-ui-news-${RUN}@example.test`; const link = await mailLink(email, /newsletter\/unsubscribe/); ok(link, "no unsubscribe link in email");
+    await go(link, 2000); ok(/unsubscribed/i.test(await text(".newsletter-status")), `status="${await text(".newsletter-status")}"`);
+  });
+
+  // ---------- Articles & legal pages
+  await T("K1", "Each article page opens, shows its cover image and loads all images", async () => {
+    for (const slug of ["sample-signs-dog-feels-best", "sample-tick-fever-basics", "sample-cat-vaccines"]) {
+      await go(`${SITE}/articles/${slug}`, 1200);
+      const h = await js("document.body.scrollHeight"); for (let y = 0; y < h; y += 400) { await js(`window.scrollTo(0,${y});1`); await sleep(200); } await waitFor("[...document.images].every((i)=>i.complete)", 20000).catch(() => {});
+      const r = await js(`({h1:document.querySelector('h1')?.innerText,cover:!!document.querySelector('.article-cover')&&document.querySelector('.article-cover').naturalWidth>0,broken:[...document.images].filter(i=>!(i.complete&&i.naturalWidth>0)).length,more:document.querySelectorAll('.article-more-card').length})`);
+      ok(r.h1 && r.cover && r.broken === 0 && r.more >= 1, `${slug}: ${JSON.stringify(r)}`);
+    }
+    await go(`${SITE}/articles/does-not-exist`, 800); ok(/404|not found|could not be found/i.test(await js("document.body.innerText")), "unknown article did not show 'not found'");
+  });
+  await T("K2", "Privacy and Terms pages, robots.txt, sitemap.xml, icons", async () => {
+    for (const p of ["/privacy", "/terms"]) { await go(SITE + p, 600); ok(await exists("h1"), `${p} has no heading`); }
+    for (const p of ["/robots.txt", "/sitemap.xml", "/icon.svg", "/pwa-icon/192", "/manifest.webmanifest"]) ok((await fetch(SITE + p)).status === 200, `${p} not 200`);
+  });
+
+  // ---------- Mobile
+  await T("L1", "Mobile (390px): no sideways scroll, menu opens and closes", async () => {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 800, deviceScaleFactor: 1, mobile: true });
+    await go(SITE, 1500); ok(!(await js("document.documentElement.scrollWidth>innerWidth")), "page wider than phone");
+    await clickSel(".menu-toggle"); ok((await js("document.querySelector('.menu-toggle').getAttribute('aria-expanded')")) === "true" && await js("document.querySelector('.main-nav').classList.contains('open')"), "menu did not open");
+    await clickText("Shop", "document.querySelector('.main-nav')"); await sleep(400); ok((await js("document.querySelector('.menu-toggle').getAttribute('aria-expanded')")) === "false", "menu stayed open after tapping a link");
+    await shot("mobile-home");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  });
+
+  // ---------- Signed-in flows
+  await T("M1", "Sign up three people by email verification (owner, adopter, admin)", async () => {
+    for (const u of [A, B, E]) await uiSignUp(u.name, u.email, pw);
+    psql(`UPDATE "User" SET role='ADMIN' WHERE email='${E.email}'`);
+  });
+  await T("M2", "Sign in shows name; account dialog; sign out", async () => {
+    await uiSignIn(A.email, pw, A.first); await clickSel('[data-action="account"]'); await waitModal("hello, owner");
+    ok(/My listings/i.test(await modalText()) && /My orders/i.test(await modalText()) && !/Admin/.test(await js("[...document.querySelectorAll('#modal-root .modal-actions button')].map(b=>b.innerText).join('|')")), "buttons wrong for a normal user");
+    await closeModal();
+  });
+  await T("N1", "Add a pet from the form; it appears under 'Your favorite hello'", async () => {
+    await clickSel("[data-action='add-pet']"); await waitFor("!!document.querySelector('#pet-form')");
+    await fill("#pet-form input[name=name]", "Tom & Jerry"); await fill("#pet-form select[name=species]", "DOG"); await fill("#pet-form input[name=breed]", "Beagle"); await fill("#pet-form input[name=weightKg]", "9.5");
+    await submit("#pet-form"); await waitToast("family"); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===1");
+    ok(await js("document.querySelector('.toast').textContent.includes('Tom & Jerry')"), "toast shows escaped HTML");
+  });
+  await T("N2", "Pet form: birth date drop-downs (no future years, future dates refused)", async () => {
+    await clickSel("[data-action='add-pet']"); await waitFor("!!document.querySelector('#pet-form')");
+    const years = await js("[...document.querySelectorAll('#pet-form select[name=by_year] option')].map(o=>+o.value).filter(Boolean)");
+    ok(Math.max(...years) === new Date().getFullYear(), "year list should end at the current year");
+    const next = new Date().getFullYear(); await fill("#pet-form select[name=by_year]", String(next)); await fill("#pet-form select[name=by_month]", "12"); await fill("#pet-form select[name=by_day]", "31");
+    ok(/future/i.test(await text("#birth-note")) || new Date().getMonth() === 11 && new Date().getDate() === 31, "a future date was accepted");
+    await fill("#pet-form select[name=by_year]", String(next - 2)); await fill("#pet-form select[name=by_month]", "3"); await fill("#pet-form select[name=by_day]", "15");
+    await shot("shot-pet-form"); ok((await js("document.querySelector('#pet-form input[name=birthDate]').value")) === `${next - 2}-03-15`, "valid date not stored"); await closeModal();
+  });
+  await T("N3", "Pet profile: save vaccination, allergy and notes; reminders add / done / delete", async () => {
+    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#health-record-form')");
+    await fill("#health-record-form textarea[name=vaccinations]", "Rabies, 2026-03-01, 2027-03-01"); await fill("#health-record-form input[name=allergies]", "chicken, dust");
+    await fill("#health-record-form textarea[name=medicalNotes]", "Sensitive stomach"); await submit("#health-record-form"); await waitToast("health record saved");
+    await waitFor("document.querySelector('#health-record-form input[name=allergies]').value==='chicken, dust'", 8000, "saved allergies after reopen");
+    await waitFor("/Vaccine due: Rabies/.test(document.querySelector('#modal-root .modal').innerText)", 8000, "auto reminder from 'next due'");
+    await fill("#reminder-form input[name=title]", "Annual checkup"); await fill("#reminder-form input[name=date]", new Date(Date.now() + 40 * 864e5).toISOString().slice(0, 10)); await submit("#reminder-form");
+    await waitFor("/Annual checkup/.test(document.querySelector('#modal-root .modal').innerText)");
+    await clickSel("[data-reminder]"); await sleep(600); ok(await js("document.querySelector('[data-reminder]').checked"), "tick not kept");
+    await clickSel("[data-del-reminder]"); await waitFor("!/Annual checkup/.test(document.querySelector('#modal-root .modal').innerText)", 8000, "reminder deleted");
+  });
+  await T("N4", "Pet profile: PDF download link returns a real PDF", async () => {
+    const r = await js(`(async()=>{const href=document.querySelector('#modal-root a[href$="/export"]').getAttribute('href');const res=await fetch(href);const b=new Uint8Array(await res.arrayBuffer());return {status:res.status,type:res.headers.get('content-type'),head:String.fromCharCode(...b.slice(0,5)),size:b.length}})()`);
+    ok(r.status === 200 && r.type === "application/pdf" && r.head === "%PDF-" && r.size > 800, JSON.stringify(r));
+  });
+  await T("N5", "'Find a new home' → submit listing for review", async () => {
+    await clickSel("#adopt-out"); await waitFor("!!document.querySelector('#adoption-post-form')");
+    await fill("#adoption-post-form textarea[name=story]", "Tom is a calm, friendly beagle who loves walks and cuddles. He gets on well with children."); await fill("#adoption-post-form input[name=city]", "Colombo");
+    await submit("#adoption-post-form"); await waitToast("review");
+    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#adopt-out')"); await clickSel("#adopt-out"); await waitFor("!!document.querySelector('#adoption-post-form')");
+    await fill("#adoption-post-form textarea[name=story]", "Second try with the same pet should be refused by the server."); await fill("#adoption-post-form input[name=city]", "Colombo"); await submit("#adoption-post-form");
+    await waitFor(`/already has an active/i.test(document.querySelector('#adopt-status')?.innerText||'')`); await closeModal();
+  });
+  await T("N6", "Normal user cannot see the Admin button", async () => { await clickSel('[data-action="account"]'); await waitModal("hello"); ok(!(await exists("#admin-button")), "Admin button visible to owner"); await closeModal();
+    await go(`${SITE}/#admin`, 2000); ok(!(await modalOpen()), "/#admin opened the admin panel for a normal user"); });
+  await T("O1", "Admin: review queue → approve the listing → it appears in Adoption", async () => {
+    await uiSignOut(); await uiSignIn(E.email, pw, E.first);
+    await waitModal("waiting for review", 12000);
+    await waitFor("/Tom & Jerry/.test(document.querySelector('#review-list').innerText)", 8000, "pending listing in queue");
+    await clickSel("[data-review][data-decision='approve']"); await waitToast("published"); await closeModal();
+    await go(SITE, 1500); await waitFor("/Tom & Jerry/.test(document.querySelector('#adoption-grid').innerText)", 8000, "Tom & Jerry card on home page");
+  });
+  await T("O2", "Admin: add a care center → found by city search", async () => {
+    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#provider-form')");
+    const f = { name: "QA Kurunegala Pet Clinic", address: "12 Test Road, Kurunegala", city: "Kurunegala", phone: "+94 37 000 0000", services: "Check-ups", latitude: "7.4863", longitude: "80.3647" };
+    for (const [k, v] of Object.entries(f)) await fill(`#provider-form [name=${k}]`, v);
+    for (const d of ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]) await fill(`#provider-form [name=hours_${d}]`, "00:00-23:59");
+    await submit("#provider-form"); await waitFor(`/added/i.test(document.querySelector('#provider-status')?.innerText||'')`); await closeModal();
+    await go(SITE, 1000); await fill("#location-input", "Kurunegala"); await submit("#care-search"); await waitFor("document.querySelectorAll('.care-card').length===1", 10000);
+    ok(/QA Kurunegala Pet Clinic/.test(await modalText()) && /Open now/.test(await modalText()), "clinic or open status missing"); await closeModal();
+  });
+  await T("O3", "Admin: write and publish an article with a cover image", async () => {
+    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#article-form')");
+    await fill("#article-form [name=title]", "QA test article about hydration"); await fill("#article-form [name=category]", "WELLBEING"); await fill("#article-form [name=summary]", "A short test summary for the article.");
+    await fill("#article-form [name=body]", "Fresh water should always be available.\n\n## Why it matters\n- Dogs lose water by panting.\n- Cats may drink less than they need.\n\nAsk your vet if you are unsure."); await fill("#article-form [name=coverImageUrl]", "https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=1400&q=80");
+    await fill("#article-form [name=coverImageAlt]", "A happy beagle"); await js("document.querySelector('#article-form [name=publish]').checked=true;1"); await submit("#article-form");
+    await waitFor(`/published/i.test(document.querySelector('#article-status')?.innerText||'')`); const href = await js("document.querySelector('#article-status a').getAttribute('href')"); await closeModal();
+    await go(SITE + href, 1500); ok(/hydration/i.test(await text("h1")) && (await exists(".article-cover")), "published article page broken");
+  });
+  await T("O5", "Admin: add a shop product → it is in the product list (LKR price)", async () => {
+    await go(SITE, 1200); await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#product-form')");
+    await fill("#product-form [name=name]", "QA test chew toy"); await fill("#product-form [name=description]", "A sturdy rubber chew toy used by the automatic test."); await fill("#product-form [name=priceLkr]", "1234.50"); await fill("#product-form [name=stockQuantity]", "7");
+    await js("document.querySelector('#product-form input[name=suitable][value=DOG]').checked=true;1"); await submit("#product-form");
+    await waitFor(`/added/i.test(document.querySelector('#product-status')?.innerText||'')`, 8000, "product added message"); await closeModal();
+    const list = await js("fetch('/api/products').then(r=>r.json())"); const item = list.data.find((x) => x.name === "QA test chew toy");
+    ok(item && item.priceMinor === 123450 && item.currency === "LKR" && item.stockQuantity === 7 && item.suitableFor.includes("DOG"), JSON.stringify(item));
+  });
+    await T("P1", "Adopter sends an inquiry from the Ask-about form", async () => {
+    await go(SITE, 1200); await uiSignOut(); await uiSignIn(B.email, pw, B.first); await go(SITE, 1500);
+    ok((await js("fetch('/api/admin/listings').then(r=>r.status)")) === 403, "a normal user could open the admin review queue");
+    ok((await js("fetch('/api/admin/providers',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.status)")) === 403, "a normal user could call the admin providers API");
+    const idx = await js(`pets_idx=(()=>{const cards=[...document.querySelectorAll('#adoption-grid .pet-card')];const i=cards.findIndex(c=>/Tom & Jerry/.test(c.innerText));return i})()`); ok(idx >= 0, "Tom & Jerry card not on page");
+    await js(`document.querySelectorAll('#adoption-grid .pet-card')[${idx}].querySelector('[data-inquire]').click();1`); await waitFor("!!document.querySelector('#inquiry-form')");
+    await fill("#inquiry-form textarea[name=message]", "Hello! We have a garden and two kids who would adore Tom."); await submit("#inquiry-form"); await waitToast("sent to");
+  });
+  await T("P2", "Owner receives an email + notification and sees the inquiry", async () => {
+    let list = [];
+    for (let i = 0; i < 20 && !list.length; i++) { list = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${A.email}" subject:"would like to adopt"`)}`)).json()).messages ?? []; if (!list.length) await sleep(500); }
+    ok(list.length >= 1, "no 'would like to adopt' email for the owner");
+    await uiSignOut(); await uiSignIn(A.email, pw, A.first);
+    await clickSel('[data-action="account"]'); await waitFor("/new notification/i.test(document.querySelector('#notif-summary')?.innerText||'')", 8000, "notification count");
+    await clickSel("#inbox-button"); await waitFor("/garden and two kids/.test(document.querySelector('#inbox-list')?.innerText||'')", 8000, "inquiry text in inbox");
+  });
+  await T("P3", "Owner confirms adoption (2 taps) → pet moves to the adopter", async () => {
+    await clickSel("[data-adopted]"); await sleep(300); ok(/confirm/i.test(await text("[data-adopted]")), "no confirm step");
+    await clickSel("[data-adopted]"); await waitToast("lives in");
+    await go(SITE, 1500); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===0", 6000, "pet gone from the old owner");
+    await uiSignOut(); await uiSignIn(B.email, pw, B.first); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===1", 8000, "pet now with the adopter");
+    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#health-record-form')"); ok((await js("document.querySelector('#health-record-form input[name=allergies]').value")) === "chicken, dust", "health record lost on transfer"); await closeModal();
+  });
+  await T("Q1", "Checkout: signed-in form → order created → handed to PayHere", async () => {
+    await go(SITE, 1000); await js("localStorage.removeItem('dodoo-cart');1"); await go(SITE, 1200);
+    await clickSel("[data-product='0']"); await clickSel('[data-action="cart"]'); await waitModal("little finds"); await clickSel("#checkout-button"); await waitFor("!!document.querySelector('#checkout-form')");
+    for (const [k, v] of Object.entries({ firstName: "Bimal", lastName: "Perera", phone: "0771234567", address: "5 Lake Road", city: "Kandy" })) await fill(`#checkout-form [name=${k}]`, v);
+    navRequests.length = 0; await submit("#checkout-form"); await waitFor(`location.hostname.includes('payhere')||false`, 12000, "browser sent to PayHere").catch(() => {});
+    await sleep(1500); ok(navRequests.some((u) => /payhere\.lk/.test(u)), `no PayHere navigation. navigations: ${navRequests.join(" , ").slice(0, 160)}`);
+    const orders = psql(`SELECT count(*)||':'||max(o.status) FROM "Order" o JOIN "User" u ON u.id=o."userId" WHERE u.email='${B.email}'`); ok(/^1:PENDING/.test(orders), `orders: ${orders}`);
+  });
+  await T("Q2", "My orders lists the pending order; sign out works", async () => {
+    await go(SITE, 1200); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#orders-button')"); await clickSel("#orders-button"); await waitFor("/pending/i.test(document.querySelector('#orders-list')?.innerText||'')");
+    await closeModal(); await uiSignOut();
+  });
+}
+
+async function debug() {
+  const email = process.argv[4];
+  await uiSignIn(email, "Passw0rd!UiQa1", "Admin");
+  await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#provider-form')");
+  await sleep(1500);
+  const f = { name: "QA Debug Clinic", address: "12 Test Road, Kurunegala", city: "Kurunegala", phone: "+94 37 000 0000", services: "Check-ups", latitude: "7.4863", longitude: "80.3647" };
+  for (const [k, v] of Object.entries(f)) await fill(`#provider-form [name=${k}]`, v);
+  console.log("form valid:", await js("document.querySelector('#provider-form').checkValidity()"));
+  console.log("invalid fields:", await js("[...document.querySelectorAll('#provider-form :invalid')].map(e=>e.name+'='+e.validationMessage).join(' | ')"));
+  await submit("#provider-form"); await sleep(2500);
+  console.log("status text:", await text("#provider-status"));
+  console.log("url after:", await js("location.href"));
+}
+try {
+  if (MODE === "debug") await debug(); else if (MODE === "sweep") await sweep(); else await flows();
+} catch (e) { console.log("DRIVER ERROR:", e.message); }
+finally {
+  writeFileSync(`${OUT}/results-${MODE}.json`, JSON.stringify({ results, sweepRows, problems, navRequests: navRequests.slice(0, 20) }, null, 1));
+  console.log(`\n${MODE}: ${results.filter((r) => r.status === "PASS").length}/${results.length} tests passed, ${sweepRows.length} controls swept, ${problems.length} browser problems`);
+  chrome.kill(); process.exit(0);
+}
