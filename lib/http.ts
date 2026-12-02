@@ -19,3 +19,8 @@ export async function currentStaff() {
   const role = (user as { role?: string } | null)?.role;
   return user && role && STAFF_ROLES.includes(role) ? user : null;
 }
+
+/** 401 when nobody is signed in, 403 when a signed-in user is not staff. */
+export async function staffDenied() {
+  return (await currentUser()) ? jsonError("Staff access only.", 403) : jsonError("Sign in as staff.", 401);
+}

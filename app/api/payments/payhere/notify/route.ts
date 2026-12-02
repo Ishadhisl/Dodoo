@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { formatAmount, payhereConfig, verifyNotifySignature } from "@/lib/payhere";
+import { releaseReservedStock, sendPaidEmail } from "@/lib/orders";
 
 export const runtime = "nodejs";
 
@@ -14,23 +15,34 @@ export async function POST(request: Request) {
   const fields = { merchant_id: get("merchant_id"), order_id: get("order_id"), payhere_amount: get("payhere_amount"), payhere_currency: get("payhere_currency"), status_code: get("status_code"), md5sig: get("md5sig") };
   if (fields.merchant_id !== config.merchantId || !fields.md5sig || !verifyNotifySignature(fields, config.secret)) return new Response("Invalid signature", { status: 400 });
 
-  const order = await prisma.order.findUnique({ where: { id: fields.order_id }, select: { id: true, status: true, totalMinor: true, currency: true, userId: true, items: { select: { productId: true, quantity: true } } } });
+  const order = await prisma.order.findUnique({ where: { id: fields.order_id }, select: { id: true, status: true, totalMinor: true, currency: true, userId: true, stockReserved: true, items: { select: { productId: true, quantity: true } } } });
   if (!order) return new Response("Unknown order", { status: 404 });
   if (formatAmount(order.totalMinor) !== fields.payhere_amount || order.currency !== fields.payhere_currency) return new Response("Amount mismatch", { status: 400 });
 
   const next = STATUS[fields.status_code] ?? null;
   if (!next) return new Response("OK");
-  if (next === "PAID" && order.status === "PENDING") {
-    await prisma.$transaction(async (tx) => {
+
+  // A payment that arrives after the 30-minute reservation expired (order CANCELLED by the expiry job) still counts: the customer paid.
+  if (next === "PAID" && (order.status === "PENDING" || order.status === "CANCELLED")) {
+    const became = await prisma.$transaction(async (tx) => {
       // Conditional update makes repeated notifications harmless.
-      const updated = await tx.order.updateMany({ where: { id: order.id, status: "PENDING" }, data: { status: "PAID", providerReference: get("payment_id") || null } });
-      if (!updated.count) return;
-      for (const item of order.items) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { decrement: item.quantity } } });
+      const updated = await tx.order.updateMany({ where: { id: order.id, status: { in: ["PENDING", "CANCELLED"] } }, data: { status: "PAID", providerReference: get("payment_id") || null, expiresAt: null } });
+      if (!updated.count) return false;
+      // Old orders (made before stock was reserved at checkout) and late payments still need their stock taken now.
+      if (!order.stockReserved) {
+        for (const item of order.items) await tx.product.updateMany({ where: { id: item.productId, stockQuantity: { gte: item.quantity } }, data: { stockQuantity: { decrement: item.quantity } } });
+      }
+      await tx.order.update({ where: { id: order.id }, data: { stockReserved: false } });
       await tx.notification.create({ data: { userId: order.userId, type: "order.paid", title: "Payment received — thank you!", body: `Your order ${order.id.slice(-8).toUpperCase()} is confirmed. We'll let you know when it ships.` } });
-      await tx.auditLog.create({ data: { action: "order.paid", resource: "order", resourceId: order.id, metadata: { paymentId: get("payment_id") } } });
+      await tx.auditLog.create({ data: { action: "order.paid", resource: "order", resourceId: order.id, metadata: { paymentId: get("payment_id"), late: order.status === "CANCELLED" } } });
+      return true;
     });
-  } else if (next !== "PAID" && order.status === "PENDING") {
-    await prisma.order.update({ where: { id: order.id }, data: { status: next } });
+    if (became) await sendPaidEmail(order.id).catch(() => undefined);
+  } else if (next === "CANCELLED" && order.status === "PENDING") {
+    await prisma.$transaction(async (tx) => {
+      const done = await tx.order.updateMany({ where: { id: order.id, status: "PENDING" }, data: { status: "CANCELLED" } });
+      if (done.count) await releaseReservedStock(tx, order.id);
+    });
   } else if (next === "REFUNDED" && order.status === "PAID") {
     await prisma.order.update({ where: { id: order.id }, data: { status: "REFUNDED" } });
   }

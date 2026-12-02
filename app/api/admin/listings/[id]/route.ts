@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, jsonError } from "@/lib/http";
+import { currentStaff, jsonError, staffDenied } from "@/lib/http";
 
 export const runtime = "nodejs";
 const input = z.object({ decision: z.enum(["approve", "reject"]), reason: z.string().trim().max(500).optional() });
@@ -10,7 +10,7 @@ type Context = { params: Promise<{ id: string }> };
 /** Approve (publish) or reject a pending listing. */
 export async function POST(request: Request, { params }: Context) {
   const staff = await currentStaff();
-  if (!staff) return jsonError("Staff access only.", 403);
+  if (!staff) return staffDenied();
   const { id } = await params;
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return jsonError("Choose approve or reject.", 400);

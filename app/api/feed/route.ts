@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { mediaUrl } from "@/lib/media-url";
 import { prisma } from "@/lib/prisma";
 import { currentUser } from "@/lib/http";
 
@@ -67,5 +68,11 @@ export async function GET(request: Request) {
   const words = species.map((s) => s.toLowerCase().replace("_", " "));
   articles.sort((a, b) => Number(words.some((w) => `${b.title} ${b.category}`.toLowerCase().includes(w))) - Number(words.some((w) => `${a.title} ${a.category}`.toLowerCase().includes(w))));
 
-  return NextResponse.json({ data: { basedOn, species, city, interests, listings, products, articles, providers } });
+  return NextResponse.json({ data: {
+    basedOn, species, city, interests,
+    listings: listings.map((l) => ({ ...l, pet: { ...l.pet, photoKeys: l.pet.photoKeys.map((k) => mediaUrl(k)).filter((u): u is string => !!u) } })),
+    products: products.map((p) => ({ ...p, imageKeys: p.imageKeys.map((k) => mediaUrl(k)).filter((u): u is string => !!u) })),
+    articles: articles.map((a) => ({ ...a, coverImageUrl: mediaUrl(a.coverImageUrl) })),
+    providers
+  } });
 }

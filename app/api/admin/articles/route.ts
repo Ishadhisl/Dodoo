@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, jsonError } from "@/lib/http";
+import { currentStaff, staffDenied } from "@/lib/http";
+import { imageRef } from "@/lib/product-input";
 
 export const runtime = "nodejs";
 
@@ -11,7 +12,7 @@ const input = z.object({
   body: z.string().trim().min(50).max(50000),
   category: z.string().trim().min(2).max(80),
   reviewerName: z.string().trim().max(120).optional(),
-  coverImageUrl: z.string().trim().regex(/^https:\/\/images\.unsplash\.com\/\S+$/, "Use an images.unsplash.com image URL.").optional(),
+  coverImageUrl: imageRef.optional(),
   coverImageAlt: z.string().trim().max(200).optional(),
   publish: z.boolean().default(false)
 });
@@ -23,7 +24,7 @@ function slugify(title: string) {
 
 /** Staff: list all articles (any status). */
 export async function GET() {
-  if (!(await currentStaff())) return jsonError("Staff access only.", 403);
+  if (!(await currentStaff())) return staffDenied();
   const data = await prisma.article.findMany({ select: { id: true, slug: true, title: true, status: true, category: true, publishedAt: true, updatedAt: true }, orderBy: { updatedAt: "desc" }, take: 100 });
   return NextResponse.json({ data });
 }
@@ -31,7 +32,7 @@ export async function GET() {
 /** Staff: write an article (draft or published). */
 export async function POST(request: Request) {
   const staff = await currentStaff();
-  if (!staff) return jsonError("Staff access only.", 403);
+  if (!staff) return staffDenied();
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Check the article fields.", issues: parsed.error.flatten() }, { status: 400 });
   const { publish, ...data } = parsed.data;

@@ -2,6 +2,7 @@
 //   node --experimental-websocket ui-test.mjs <outDir> <sweep|flows>
 import { spawn, execFileSync } from "node:child_process";
 import { writeFileSync, mkdirSync } from "node:fs";
+import path from "node:path";
 
 const OUT = process.argv[2];
 const MODE = process.argv[3] || "flows";
@@ -78,6 +79,14 @@ const clickText = async (t, root = "document") => {
 };
 const fill = async (sel, value) => ok(await js(`(()=>{const e=document.querySelector(${q(sel)});if(!e)return false;const set=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value').set;set.call(e,${q(value)});e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`), `fill: not found ${sel}`);
 const submit = async (sel) => ok(await js(`(()=>{const f=document.querySelector(${q(sel)});if(!f)return false;f.requestSubmit();return true})()`), `submit: not found ${sel}`);
+// Puts a real file into an <input type=file> (also hidden ones), exactly like choosing it in the file dialog.
+const makePhoto = async (name, color = "#88aa44") => { const sharp = (await import("sharp")).default; const f = `${path.resolve(OUT)}/${name}`; await sharp({ create: { width: 800, height: 600, channels: 3, background: color } }).jpeg().toFile(f); return f; };
+const setFile = async (sel, file) => {
+  const { root } = await page.send("DOM.getDocument", { depth: 1 });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: sel });
+  if (!nodeId) throw new Error(`file input not found: ${sel}`);
+  await page.send("DOM.setFileInputFiles", { nodeId, files: [path.resolve(file)] });
+};
 const modalOpen = () => exists("#modal-root .modal");
 const modalText = () => text("#modal-root .modal");
 const key = async (k, code, vk) => { for (const type of ["keyDown", "keyUp"]) await page.send("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: vk }); };
@@ -544,22 +553,24 @@ async function flows() {
     await clickSel("[data-review][data-decision='approve']"); await waitToast("published"); await closeModal();
     await go(SITE, 1500); await waitFor("/Tom & Jerry/.test(document.querySelector('#adoption-grid').innerText)", 8000, "Tom & Jerry card on home page");
   });
-  await T("O2", "Admin: add a care center → found by city search", async () => {
-    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#provider-form')");
+  await T("O2", "Admin: add a care center (open 24 hours) → found by city search", async () => {
+    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#care-form')");
     const f = { name: "QA Kurunegala Pet Clinic", address: "12 Test Road, Kurunegala", city: "Kurunegala", phone: "+94 37 000 0000", services: "Check-ups", latitude: "7.4863", longitude: "80.3647" };
-    for (const [k, v] of Object.entries(f)) await fill(`#provider-form [name=${k}]`, v);
-    for (const d of ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]) await fill(`#provider-form [name=hours_${d}]`, "00:00-23:59");
-    await submit("#provider-form"); await waitFor(`/added/i.test(document.querySelector('#provider-status')?.innerText||'')`); await closeModal();
+    for (const [k, v] of Object.entries(f)) await fill(`#care-form [name=${k}]`, v);
+    // every day: tick "Open 24 hours" (the time boxes switch off)
+    await js("document.querySelectorAll('#care-form .day-row [data-h24]').forEach(c=>{c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))});1");
+    await submit("#care-form"); await waitToast("Added"); await closeModal();
     await go(SITE, 1000); await fill("#location-input", "Kurunegala"); await submit("#care-search"); await waitFor("document.querySelectorAll('.care-card').length===1", 10000);
-    ok(/QA Kurunegala Pet Clinic/.test(await modalText()) && /Open now/.test(await modalText()), "clinic or open status missing"); await closeModal();
+    ok(/QA Kurunegala Pet Clinic/.test(await modalText()) && /Open 24 hours/.test(await modalText()), "clinic or open status missing"); await closeModal();
   });
   await T("O3", "Admin: write and publish an article with a cover image", async () => {
     await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#article-form')");
     await fill("#article-form [name=title]", "QA test article about hydration"); await fill("#article-form [name=category]", "WELLBEING"); await fill("#article-form [name=summary]", "A short test summary for the article.");
-    await fill("#article-form [name=body]", "Fresh water should always be available.\n\n## Why it matters\n- Dogs lose water by panting.\n- Cats may drink less than they need.\n\nAsk your vet if you are unsure."); await fill("#article-form [name=coverImageUrl]", "https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=1400&q=80");
+    await fill("#article-form [name=body]", "Fresh water should always be available.\n\n## Why it matters\n- Dogs lose water by panting.\n- Cats may drink less than they need.\n\nAsk your vet if you are unsure."); await setFile("#cover-photo input[type=file]", await makePhoto("cover.jpg")); await waitFor("document.querySelectorAll('#cover-photo .thumb').length===1", 10000, "cover preview");
     await fill("#article-form [name=coverImageAlt]", "A happy beagle"); await js("document.querySelector('#article-form [name=publish]').checked=true;1"); await submit("#article-form");
     await waitFor(`/published/i.test(document.querySelector('#article-status')?.innerText||'')`); const href = await js("document.querySelector('#article-status a').getAttribute('href')"); await closeModal();
     await go(SITE + href, 1500); ok(/hydration/i.test(await text("h1")) && (await exists(".article-cover")), "published article page broken");
+    ok(/^\/media\/[0-9a-f-]{36}\.webp$/.test(await js("document.querySelector('.article-cover').getAttribute('src')")) && (await js("document.querySelector('.article-cover').naturalWidth")) > 0, "uploaded cover photo is not shown");
   });
   await T("CT2", "Admin panel lists the visitor message and 'Mark as done' removes it", async () => {
     await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#message-list')", 8000, "messages section");
@@ -571,7 +582,7 @@ async function flows() {
     await go(SITE, 1200); await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#product-form')");
     await fill("#product-form [name=name]", "QA test chew toy"); await fill("#product-form [name=description]", "A sturdy rubber chew toy used by the automatic test."); await fill("#product-form [name=priceLkr]", "1234.50"); await fill("#product-form [name=stockQuantity]", "7");
     await js("document.querySelector('#product-form input[name=suitable][value=DOG]').checked=true;1"); await submit("#product-form");
-    await waitFor(`/added/i.test(document.querySelector('#product-status')?.innerText||'')`, 8000, "product added message"); await closeModal();
+    await waitToast("Product added"); await closeModal();
     const list = await js("fetch('/api/products').then(r=>r.json())"); const item = list.data.find((x) => x.name === "QA test chew toy");
     ok(item && item.priceMinor === 123450 && item.currency === "LKR" && item.stockQuantity === 7 && item.suitableFor.includes("DOG"), JSON.stringify(item));
   });
@@ -601,7 +612,8 @@ async function flows() {
   await T("Q1", "Checkout: signed-in form → order created → handed to PayHere", async () => {
     await go(SITE, 1000); await js("localStorage.removeItem('dodoo-cart');1"); await go(SITE, 1200);
     await clickSel("[data-product='0']"); await clickSel('[data-action="cart"]'); await waitModal("little finds"); await clickSel("#checkout-button"); await waitFor("!!document.querySelector('#checkout-form')");
-    for (const [k, v] of Object.entries({ firstName: "Bimal", lastName: "Perera", phone: "0771234567", address: "5 Lake Road", city: "Kandy" })) await fill(`#checkout-form [name=${k}]`, v);
+    for (const [k, v] of Object.entries({ firstName: "Bimal", lastName: "Perera", phone: "071 906 2507", address: "5 Lake Road", city: "Kandy" })) await fill(`#checkout-form [name=${k}]`, v);
+    await js("const d=document.querySelector('#checkout-form [name=district]');d.value='Kandy';d.dispatchEvent(new Event('change',{bubbles:true}));1");
     navRequests.length = 0; await submit("#checkout-form"); await waitFor(`location.hostname.includes('payhere')||false`, 12000, "browser sent to PayHere").catch(() => {});
     await sleep(1500); ok(navRequests.some((u) => /payhere\.lk/.test(u)), `no PayHere navigation. navigations: ${navRequests.join(" , ").slice(0, 160)}`);
     const orders = psql(`SELECT count(*)||':'||max(o.status) FROM "Order" o JOIN "User" u ON u.id=o."userId" WHERE u.email='${B.email}'`); ok(/^1:PENDING/.test(orders), `orders: ${orders}`);

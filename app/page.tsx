@@ -11,18 +11,21 @@ function formatPrice(minor: number, currency: string) {
   return new Intl.NumberFormat("en-LK", { style: "currency", currency }).format(minor / 100);
 }
 
+// A card photo, or the paw placeholder when there is no photo at all.
+const photo = (src: string, alt: string) => src ? `<img src="${esc(src)}" alt="${esc(alt)}" loading="lazy" decoding="async">` : `<span class="photo-placeholder" role="img" aria-label="${esc(alt || "No photo yet")}"><svg class="icon" aria-hidden="true"><use href="#i-paw"/></svg></span>`;
+
 // These templates are the only place the cards are drawn; app.js only adds behaviour.
 const petCard = (p: PetCard, i: number) =>
-  `<article class="pet-card"><div class="pet-photo"><img src="${esc(p.img)}" alt="${esc(p.name)}, an adoptable pet" loading="lazy"><span class="pet-badge">${esc(p.tag)}</span><button type="button" class="save-button" aria-pressed="false" aria-label="Save ${esc(p.name)}" data-save="${i}">♡</button></div><div class="pet-info"><div><h3>${esc(p.name)}</h3><p>${esc(p.meta)}</p></div><button type="button" aria-label="Ask about ${esc(p.name)}" data-inquire="${i}">↗</button></div></article>`;
+  `<article class="pet-card"><div class="pet-photo">${photo(p.img, `${p.name}, an adoptable pet`)}<span class="pet-badge">${esc(p.tag)}</span><button type="button" class="save-button" aria-pressed="false" aria-label="Save ${esc(p.name)}" data-save="${i}"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg></button></div><div class="pet-info"><div><h3>${esc(p.name)}</h3><p>${esc(p.meta)}</p></div><button type="button" aria-label="Ask about ${esc(p.name)}" data-inquire="${i}"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button></div></article>`;
 
 const productCard = (p: ProductCard, i: number) =>
-  `<article class="product-card"><div class="product-photo"><img src="${esc(p.img)}" alt="${esc(p.name)}" loading="lazy"><span class="product-tag">${esc(p.tag)}</span></div><div class="product-info"><h3>${esc(p.name)}</h3><p>${esc(p.kind)}</p><strong>${esc(formatPrice(p.priceMinor, p.currency))}</strong><button type="button" class="add-button" aria-label="Add ${esc(p.name)} to bag" data-product="${i}">+</button></div></article>`;
+  `<article class="product-card"><div class="product-photo">${photo(p.img, p.name)}<span class="product-tag">${esc(p.tag)}</span></div><div class="product-info"><h3>${esc(p.name)}</h3><p>${esc(p.kind)}</p><strong>${esc(formatPrice(p.priceMinor, p.currency))}</strong><button type="button" class="add-button" aria-label="Add ${esc(p.name)} to bag" data-product="${i}">+</button></div></article>`;
 
 const TAG_CLASSES = ["", " peach-tag", " yellow-tag"];
 const articleCard = (a: ArticleCard, i: number) => {
   const href = a.slug ? `/articles/${encodeURIComponent(a.slug)}` : "#articles";
   const date = a.date ? new Date(a.date).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }).toUpperCase() : "SAMPLE";
-  return `<article class="article-card"><a href="${href}" class="article-photo"><img src="${esc(a.img)}" alt="${esc(a.alt ?? "")}" loading="lazy"/><span class="article-category${TAG_CLASSES[i % 3]}">${esc(a.category)}</span></a><div class="article-meta">ARTICLE <span>·</span> ${esc(date)}</div><h3>${esc(a.title)}</h3><a href="${href}" class="article-arrow" aria-label="Read ${esc(a.title)}">↗</a></article>`;
+  return `<article class="article-card"><a href="${href}" class="article-photo">${photo(a.img, a.alt ?? "")}<span class="article-category${TAG_CLASSES[i % 3]}">${esc(a.category)}</span></a><div class="article-meta">ARTICLE <span>·</span> ${esc(date)}</div><h3>${esc(a.title)}</h3><a href="${href}" class="article-arrow" aria-label="Read ${esc(a.title)}"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></article>`;
 };
 
 export default async function HomePage() {

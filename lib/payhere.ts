@@ -27,3 +27,6 @@ export function verifyNotifySignature(fields: { merchant_id: string; order_id: s
   const given = Buffer.from(fields.md5sig.toUpperCase());
   return expected.length === given.length && timingSafeEqual(expected, given);
 }
+
+/** Names (never values) of the PayHere settings that are missing from the environment. */
+export const payhereMissing = () => ["PAYHERE_MERCHANT_ID", "PAYHERE_MERCHANT_SECRET"].filter((k) => !process.env[k]);

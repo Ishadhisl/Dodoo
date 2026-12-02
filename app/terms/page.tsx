@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -6,7 +7,7 @@ export const metadata: Metadata = { title: "Terms — Dodoo" };
 export default function TermsPage() {
   return (
     <main className="legal-page" id="home">
-      <p><Link href="/">← Back to Dodoo</Link></p>
+      <p><Link href="/"><Icon name="arrow-left" /> Back to Dodoo</Link></p>
       <h1>The good-to-know terms</h1>
       <p><strong>Draft — to be replaced by reviewed terms before public launch.</strong></p>
       <h2>Health guidance</h2>

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { openStatus } from "@/lib/hours";
+import { colomboNow, openStatus, parseIsoDate } from "@/lib/hours";
 
 export const runtime = "nodejs";
 const RADIUS_KM = 25;
 
-const select = { id: true, name: true, type: true, address: true, city: true, countryCode: true, phone: true, website: true, services: true, openingHours: true, latitude: true, longitude: true, dataUpdatedAt: true } as const;
+const select = { id: true, name: true, type: true, address: true, city: true, countryCode: true, phone: true, website: true, services: true, openingHours: true, closedOnPoya: true, closedOnPublicHolidays: true, latitude: true, longitude: true, dataUpdatedAt: true } as const;
 
 function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number) {
   const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -40,11 +40,17 @@ export async function GET(request: Request) {
     take: hasPoint ? 500 : 40
   });
 
-  const data = providers.map((p) => ({
+  // Holidays and closures for today are loaded once for the whole request (not once per center).
+  const today = parseIsoDate(colomboNow(new Date()).isoDate)!;
+  const [holidays, closures] = await Promise.all([
+    prisma.holiday.findMany({ where: { date: today }, select: { kind: true, name: true } }),
+    prisma.providerClosure.findMany({ where: { providerId: { in: providers.map((p) => p.id) }, startDate: { lte: today }, OR: [{ endDate: null }, { endDate: { gte: today } }] }, select: { providerId: true, reason: true, customHours: true } })
+  ]);
+  const data = providers.map(({ closedOnPoya, closedOnPublicHolidays, ...p }) => ({
     ...p,
     latitude: p.latitude == null ? null : Number(p.latitude),
     longitude: p.longitude == null ? null : Number(p.longitude),
-    openNow: openStatus(p.openingHours),
+    openNow: openStatus(p.openingHours, new Date(), { closedOnPoya, closedOnPublicHolidays, holidays, closures: closures.filter((c) => c.providerId === p.id) }),
     distanceKm: hasPoint && p.latitude != null && p.longitude != null ? Math.round(distanceKm(lat, lng, Number(p.latitude), Number(p.longitude)) * 10) / 10 : null
   }));
   if (hasPoint) data.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));

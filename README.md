@@ -129,3 +129,12 @@ Sign in with the normal form (sign out and in again if you were already signed i
 6. Replace the sample clinics, products and pets with real ones in the admin panel; have a vet review the articles.
 7. Set `TRUSTED_IP_HEADER` / `TRUSTED_PROXIES` to match your host so rate limits see real visitor addresses.
 8. Run `npm run lint && npm run typecheck && npm run build`, and the QA suites in `qa/` on a throw-away database.
+
+## Shop, delivery, photos and opening hours (admin panel)
+
+- **Photos:** admin product and article forms upload JPG / PNG / WebP (max 5 MB; re-encoded to WebP, metadata removed). Files go to `./data/uploads` (`STORAGE_DRIVER=local`, back this folder up) or to an S3 / R2 bucket (`STORAGE_DRIVER=s3`, needs `npm i @aws-sdk/client-s3` and `MEDIA_PUBLIC_BASE_URL`; the s3 driver is not tested without credentials). Sample photos live in `public/samples` (`node scripts/fetch-samples.mjs`, `node scripts/check-images.mjs`).
+- **Delivery:** checkout asks for a Sri Lankan mobile number, address, district and city. The fee comes from **Admin > Delivery fees** (empty fee = `SHIPPING_FEE_MINOR`; switch a district off to stop deliveries there). Stock is held for 30 minutes while the customer pays; call `GET /api/cron/orders` (Bearer `CRON_SECRET`) every few minutes to release unpaid orders.
+- **Orders:** **Admin > Orders** moves an order PAID > PROCESSING > SHIPPED (courier + tracking number, customer is emailed) > DELIVERED, or cancels it before shipping. Mark an order REFUNDED only after refunding in the PayHere dashboard.
+- **Opening hours:** each day is Closed, Open 24 hours, or one/two time ranges (set "Closes after midnight" for late hours). Tick "Closed on Poya days" / "Closed on public holidays" per care center; enter the real dates under **Admin > Holidays** (never guessed, they change every year). **Closures** handle "closed 24-26 Dec" or "short hours on 31 Dec" for one center.
+- **Testing PayHere on your own computer:** PayHere cannot reach `localhost`, so after paying in the sandbox run `node scripts/simulate-payhere-notify.mjs <orderId> 2` to send the signed "paid" notification yourself.
+- **Checks:** `npx tsx qa/hours-test.ts` (opening hours), `qa/regression.mjs` (API, 165 checks), `qa/ui-test.mjs` (browser flows and button sweep), `qa/part-c.mjs` (390 px / 1280 px check with screenshots in `qa/screens`).

@@ -1,3 +1,4 @@
+import { Icon } from "../icons";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -6,7 +7,7 @@ export const metadata: Metadata = { title: "Privacy — Dodoo" };
 export default function PrivacyPage() {
   return (
     <main className="legal-page" id="home">
-      <p><Link href="/">← Back to Dodoo</Link></p>
+      <p><Link href="/"><Icon name="arrow-left" /> Back to Dodoo</Link></p>
       <h1>A little privacy</h1>
       <p><strong>Draft — to be replaced by a reviewed privacy policy before public launch.</strong></p>
       <p>Dodoo stores your account (name, email, hashed password), the pet profiles you create, adoption listings and inquiries, and newsletter confirmations in a PostgreSQL database.</p>

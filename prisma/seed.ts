@@ -18,7 +18,7 @@ if (!process.env.DATABASE_URL) {
 }
 
 const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-const img = (id: string, w = 650) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=82`;
+const img = (id: string, w = 650) => `/samples/${id}-${w <= 700 ? 650 : 1200}.webp`;
 const weekday = { mon: "08:00–20:00", tue: "08:00–20:00", wed: "08:00–20:00", thu: "08:00–20:00", fri: "08:00–20:00", sat: "09:00–17:00", sun: "Closed" };
 
 const providers = [
@@ -33,9 +33,9 @@ const products = [
   { slug: "sample-everyday-walk-set", name: "The everyday walk set", description: "Sample product · lead and collar set.", category: "Walking", priceMinor: 720000, imageKeys: [img("photo-1583337130417-3346a1be7dee", 600)], suitableFor: ["DOG"] },
   { slug: "sample-salmon-bites", name: "Good dog, good treats", description: "Sample product · salmon bites.", category: "Food", priceMinor: 375000, imageKeys: [img("photo-1582798358481-d199fb7347bb", 600)], suitableFor: ["DOG", "CAT"] },
   { slug: "sample-cozy-bed", name: "A very cozy bed", description: "Sample product · medium bed.", category: "Home", priceMinor: 1440000, imageKeys: [img("photo-1541599540903-216a46ca1dc0", 600)], suitableFor: ["DOG", "CAT"] },
-  { slug: "sample-bird-seed-mix", name: "Garden bird seed mix", description: "Sample product · seed blend for small pet birds.", category: "Food", priceMinor: 125000, imageKeys: ["https://images.unsplash.com/photo-1591608971362-f08b2a75731a?auto=format&fit=crop&w=650&q=82"], suitableFor: ["BIRD"] },
-  { slug: "sample-hay-carrot-treats", name: "Meadow hay & carrot treats", description: "Sample product · hay and dried carrot for rabbits and guinea pigs.", category: "Food", priceMinor: 189000, imageKeys: ["https://images.unsplash.com/photo-1548767797-d8c844163c4c?auto=format&fit=crop&w=650&q=82"], suitableFor: ["SMALL_ANIMAL"] },
-  { slug: "sample-hamster-hideout", name: "Cozy hamster hideout", description: "Sample product · a snug wooden house for hamsters.", category: "Home", priceMinor: 240000, imageKeys: ["https://images.unsplash.com/photo-1425082661705-1834bfd09dca?auto=format&fit=crop&w=650&q=82"], suitableFor: ["SMALL_ANIMAL"] }
+  { slug: "sample-bird-seed-mix", name: "Garden bird seed mix", description: "Sample product · seed blend for small pet birds.", category: "Food", priceMinor: 125000, imageKeys: ["/samples/photo-1591608971362-f08b2a75731a-650.webp"], suitableFor: ["BIRD"] },
+  { slug: "sample-hay-carrot-treats", name: "Meadow hay & carrot treats", description: "Sample product · hay and dried carrot for rabbits and guinea pigs.", category: "Food", priceMinor: 189000, imageKeys: ["/samples/photo-1548767797-d8c844163c4c-650.webp"], suitableFor: ["SMALL_ANIMAL"] },
+  { slug: "sample-hamster-hideout", name: "Cozy hamster hideout", description: "Sample product · a snug wooden house for hamsters.", category: "Home", priceMinor: 240000, imageKeys: ["/samples/photo-1425082661705-1834bfd09dca-650.webp"], suitableFor: ["SMALL_ANIMAL"] }
 ] as const;
 
 const articles = SAMPLE_ARTICLES;

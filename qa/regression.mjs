@@ -26,8 +26,8 @@ class Client {
   async req(method, path, body, headers = {}) {
     const res = await fetch(BASE + path, {
       method, redirect: "manual",
-      headers: { Origin: BASE, "x-forwarded-for": this.ip, ...(body !== undefined ? { "Content-Type": "application/json" } : {}), ...(this.cookies.size ? { Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } : {}), ...headers },
-      body: body === undefined ? undefined : JSON.stringify(body)
+      headers: { Origin: BASE, "x-forwarded-for": this.ip, ...(body !== undefined && !(body instanceof FormData) ? { "Content-Type": "application/json" } : {}), ...(this.cookies.size ? { Cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } : {}), ...headers },
+      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body)
     });
     for (const c of res.headers.getSetCookie?.() ?? []) { const [kv] = c.split(";"); const i = kv.indexOf("="); const k = kv.slice(0, i), v = kv.slice(i + 1); if (v) this.cookies.set(k, v); else this.cookies.delete(k); }
     const text = await res.text();
@@ -272,26 +272,113 @@ const listC = (await C.c.post("/api/adoption", { petId: petC.id, title: "Rex nee
   check("REQ-9", "signed-in user's feed is based on their pets", mine.json?.data?.basedOn === "your pets");
 }
 
-// ---------- Req 2: orders & PayHere ----------
+// ---------- Req 2: orders, delivery, stock & PayHere ----------
 {
-  const product = (await new Client().get("/api/products")).json.data[0];
-  const shipping = { firstName: "Q", lastName: "A", phone: "0771234567", address: "1 Test Road", city: "Colombo" };
-  check("REQ-2", "checkout needs sign-in", (await new Client().post("/api/orders", { items: [{ productId: product.id, quantity: 1 }], shipping })).status === 401);
-  const o = await D.c.post("/api/orders", { items: [{ productId: product.id, quantity: 2, priceMinor: 1 }], shipping });
-  const f = o.json?.data?.checkout?.fields;
-  check("REQ-2", "order uses server prices", o.status === 201 && f.amount === (product.priceMinor * 2 / 100).toFixed(2), f?.amount);
   const crypto = await import("node:crypto");
-  const md5 = (s) => crypto.createHash("md5").update(s).digest("hex").toUpperCase();
+  const md5 = (x) => crypto.createHash("md5").update(x).digest("hex").toUpperCase();
   const secret = process.env.PAYHERE_MERCHANT_SECRET;
+  const F = await verifiedUser("ShopperF");
+  const products = (await new Client().get("/api/products")).json.data;
+  const product = products[0];
+  const shipping = { firstName: "Q", lastName: "A", phone: "077 123 4567", address: "1 Test Road", district: "Colombo", city: "Colombo" };
+  const stockOf = async (id) => (await db.query(`SELECT "stockQuantity" FROM "Product" WHERE id=$1`, [id])).rows[0].stockQuantity;
+  const orderBody = (qty, over = {}, id = product.id) => ({ items: [{ productId: id, quantity: qty, priceMinor: 1 }], shipping: { ...shipping, ...over } });
+  const notify = (f, status = "2", sig) => fetch(`${BASE}/api/payments/payhere/notify`, { method: "POST", body: new URLSearchParams({ merchant_id: f.merchant_id, order_id: f.order_id, payment_id: "pay-" + f.order_id, payhere_amount: f.amount, payhere_currency: f.currency, status_code: status, md5sig: sig ?? md5(f.merchant_id + f.order_id + f.amount + f.currency + status + md5(secret)) }) });
+
+  check("REQ-2", "checkout needs sign-in (401)", (await new Client().post("/api/orders", orderBody(1))).status === 401);
+  check("REQ-2", "delivery rates list the 25 districts", (await new Client().get("/api/delivery-rates")).json.data.length === 25);
+  for (const bad of ["0112345678", "12345", "+94 66 123 4567", "07712345"]) check("REQ-2", `bad mobile "${bad}" rejected (400)`, (await F.c.post("/api/orders", orderBody(1, { phone: bad }))).status === 400);
+  check("REQ-2", "unknown district rejected (400)", (await F.c.post("/api/orders", orderBody(1, { district: "Atlantis" }))).status === 400);
+  await db.query(`UPDATE "DeliveryRate" SET active=false WHERE district='Jaffna'`);
+  check("REQ-2", "inactive district rejected (400)", (await F.c.post("/api/orders", orderBody(1, { district: "Jaffna" }))).status === 400);
+  check("REQ-2", "inactive district hidden from the list", !(await new Client().get("/api/delivery-rates")).json.data.some((r) => r.district === "Jaffna"));
+  await db.query(`UPDATE "DeliveryRate" SET active=true WHERE district='Jaffna'`);
+  await db.query(`UPDATE "DeliveryRate" SET "feeMinor"=35000 WHERE district='Kandy'`);
+
+  // normal order: server prices + district fee + reservation
+  const before = await stockOf(product.id);
+  const o = await D.c.post("/api/orders", orderBody(2, { district: "Kandy" }));
+  const f = o.json?.data?.checkout?.fields;
+  check("REQ-2", "order uses server prices and the district's delivery fee", o.status === 201 && f.amount === ((product.priceMinor * 2 + 35000) / 100).toFixed(2) && o.json.data.shippingMinor === 35000, f?.amount);
+  const row = (await db.query(`SELECT "stockReserved","shippingAddress", ("expiresAt" > now() + interval '25 minutes' AND "expiresAt" < now() + interval '31 minutes') AS window FROM "Order" WHERE id=$1`, [f.order_id])).rows[0];
+  check("REQ-2", "stock reserved for 30 minutes at checkout", row.stockReserved && (await stockOf(product.id)) === before - 2 && row.window);
+  check("REQ-2", "phone stored as +94 number with district", row.shippingAddress.phone === "+94771234567" && row.shippingAddress.district === "Kandy");
   check("REQ-2", "checkout hash matches PayHere's formula", f.hash === md5(f.merchant_id + f.order_id + f.amount + f.currency + md5(secret)));
-  const notify = (status, sig) => fetch(`${BASE}/api/payments/payhere/notify`, { method: "POST", body: new URLSearchParams({ merchant_id: f.merchant_id, order_id: f.order_id, payment_id: "320000000", payhere_amount: f.amount, payhere_currency: f.currency, status_code: status, md5sig: sig ?? md5(f.merchant_id + f.order_id + f.amount + f.currency + status + md5(secret)) }) });
-  check("REQ-2", "forged payment notification rejected", (await notify("2", "BADSIG")).status === 400);
-  const stockBefore = (await db.query(`SELECT "stockQuantity" FROM "Product" WHERE id=$1`, [product.id])).rows[0].stockQuantity;
-  await notify("2"); await notify("2");
-  const order = (await D.c.get("/api/orders")).json.data.find((x) => x.id === f.order_id);
-  const stockAfter = (await db.query(`SELECT "stockQuantity" FROM "Product" WHERE id=$1`, [product.id])).rows[0].stockQuantity;
-  check("REQ-2", "signed notification marks order PAID once (stock -2)", order?.status === "PAID" && stockBefore - stockAfter === 2, `${order?.status}, stock ${stockBefore}→${stockAfter}`);
+  check("REQ-2", "forged payment notification rejected", (await notify(f, "2", "BADSIG")).status === 400);
+  await notify(f); await notify(f);
+  const paid = (await D.c.get("/api/orders")).json.data.find((x) => x.id === f.order_id);
+  check("REQ-2", "signed notification marks order PAID once, stock not decremented twice", paid?.status === "PAID" && (await stockOf(product.id)) === before - 2, `${paid?.status}, stock ${before}→${await stockOf(product.id)}`);
+
+  // last unit cannot be bought twice
+  const last = products[1];
+  await db.query(`UPDATE "Product" SET "stockQuantity"=1 WHERE id=$1`, [last.id]);
+  const race = await Promise.all([C.c.post("/api/orders", orderBody(1, {}, last.id)), D.c.post("/api/orders", orderBody(1, {}, last.id))]);
+  const codes = race.map((r) => r.status).sort();
+  check("REQ-2", "last unit sold only once (201 + 409)", codes[0] === 201 && codes[1] === 409 && (await stockOf(last.id)) === 0, codes.join(","));
+
+  // expiry: cancel unpaid order, give stock back; late payment still counts
+  const winner = race.find((r) => r.status === 201).json.data.checkout.fields;
+  const cron = (auth) => fetch(`${BASE}/api/cron/orders`, { headers: auth ? { Authorization: `Bearer ${process.env.CRON_SECRET}` } : {} });
+  check("REQ-2", "order-expiry job needs the secret (401)", (await cron(false)).status === 401);
+  await db.query(`UPDATE "Order" SET "expiresAt"=now()-interval '1 minute' WHERE id=$1`, [winner.order_id]);
+  const swept = await (await cron(true)).json();
+  const gone = (await db.query(`SELECT status,"stockReserved" FROM "Order" WHERE id=$1`, [winner.order_id])).rows[0];
+  check("REQ-2", "expired unpaid order is cancelled and stock restored", swept.data.cancelled >= 1 && gone.status === "CANCELLED" && !gone.stockReserved && (await stockOf(last.id)) === 1, JSON.stringify(swept));
+  await notify(winner);
+  const late = (await db.query(`SELECT status FROM "Order" WHERE id=$1`, [winner.order_id])).rows[0];
+  check("REQ-2", "a late payment on an expired order is still recorded as PAID", late.status === "PAID" && (await stockOf(last.id)) === 0);
+  await db.query(`UPDATE "Product" SET "stockQuantity"=50 WHERE id=$1`, [last.id]);
 }
+
+// ---------- Opening hours, Poya days, holidays, closures ----------
+{
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Colombo" }).format(new Date());
+  const allDays = Object.fromEntries(["mon", "tue", "wed", "thu", "fri", "sat", "sun"].map((d) => [d, "08:00-20:00"]));
+  const body = { name: "QA Hours Clinic", type: "VETERINARY", address: "1 Clinic Road, Kurunegala", city: "Kurunegalaqa", latitude: 7.4863, longitude: 80.3647, hours: allDays, closedOnPoya: true, closedOnPublicHolidays: true };
+  const status = async () => ((await new Client().get("/api/care-centers?q=Kurunegalaqa")).json.data.find((x) => x.name === "QA Hours Clinic"))?.openNow?.label ?? "";
+  check("HOURS", "visitors cannot add a care center (401)", (await new Client().post("/api/admin/providers", body)).status === 401);
+  check("HOURS", "normal owner cannot add a care center (403)", (await C.c.post("/api/admin/providers", body)).status === 403);
+  check("HOURS", "close-before-open hours rejected (400)", (await E.c.post("/api/admin/providers", { ...body, hours: { ...allDays, mon: "20:00-20:00" } })).status === 400);
+  check("HOURS", "impossible time rejected (400)", (await E.c.post("/api/admin/providers", { ...body, hours: { ...allDays, mon: "25:00-26:00" } })).status === 400);
+  const made = await E.c.post("/api/admin/providers", body);
+  const id = made.json?.data?.id;
+  check("HOURS", "admin adds a care center with structured hours", made.status === 201 && !!id);
+  const row = (await db.query(`SELECT "closedOnPoya","closedOnPublicHolidays","openingHours" FROM "Provider" WHERE id=$1`, [id])).rows[0];
+  check("HOURS", "Poya / public-holiday flags and hours saved", row.closedOnPoya && row.closedOnPublicHolidays && row.openingHours.tue === "08:00-20:00");
+  check("HOURS", "non-staff cannot edit (403)", (await C.c.patch(`/api/admin/providers/${id}`, { phone: "0112223334" })).status === 403);
+  const edit = await E.c.patch(`/api/admin/providers/${id}`, { phone: "0112223334" });
+  const kept = (await db.query(`SELECT phone,"closedOnPoya","openingHours" FROM "Provider" WHERE id=$1`, [id])).rows[0];
+  check("HOURS", "PATCH edits only what was sent (flags and hours untouched)", edit.status === 200 && kept.phone === "0112223334" && kept.closedOnPoya === true && kept.openingHours.mon === "08:00-20:00");
+
+  check("HOURS", "holiday API is staff-only (403)", (await C.c.post("/api/admin/holidays", { date: today, name: "x", kind: "POYA" })).status === 403);
+  check("HOURS", "fake date rejected (400)", (await E.c.post("/api/admin/holidays", { date: "2026-02-31", name: "Nope", kind: "POYA" })).status === 400);
+  const before = await status();
+  check("HOURS", "normal day: not closed for a holiday", !/Poya|holiday|Temporarily/.test(before), before);
+  const poya = await E.c.post("/api/admin/holidays", { date: today, name: "QA Full Moon Poya Day", kind: "POYA" });
+  check("HOURS", "Poya today -> 'Closed today - Poya day'", poya.status === 201 && (await status()) === "Closed today - Poya day", await status());
+  await E.c.patch(`/api/admin/providers/${id}`, { closedOnPoya: false });
+  check("HOURS", "centre that does not close on Poya stays on normal hours", !/Poya/.test(await status()));
+  await E.c.patch(`/api/admin/providers/${id}`, { closedOnPoya: true });
+  check("HOURS", "admin deletes a holiday (non-staff cannot)", (await C.c.req("DELETE", `/api/admin/holidays/${poya.json.data.id}`)).status === 403 && (await E.c.req("DELETE", `/api/admin/holidays/${poya.json.data.id}`)).status === 200);
+  const pub = await E.c.post("/api/admin/holidays", { date: today, name: "QA Public Day", kind: "PUBLIC" });
+  check("HOURS", "public holiday today -> 'Closed today - public holiday'", /^Closed today - public holiday/.test(await status()), await status());
+  await E.c.req("DELETE", `/api/admin/holidays/${pub.json.data.id}`);
+  const hol = (await E.c.get("/api/admin/holidays")).json;
+  check("HOURS", "warning shown when a year has no Poya dates", hol.warnings.length >= 1);
+
+  const closure = await E.c.post("/api/admin/closures", { providerId: id, startDate: today, endDate: null, reason: "Renovation" });
+  check("HOURS", "closure until further notice -> 'Temporarily closed'", closure.status === 201 && (await status()) === "Temporarily closed - Renovation", await status());
+  check("HOURS", "end date before start date rejected (400)", (await E.c.post("/api/admin/closures", { providerId: id, startDate: today, endDate: "2020-01-01", reason: "Bad" })).status === 400);
+  check("HOURS", "closures are staff-only (403)", (await C.c.post("/api/admin/closures", { providerId: id, startDate: today, reason: "Nope" })).status === 403);
+  check("HOURS", "admin deletes a closure", (await E.c.req("DELETE", `/api/admin/closures/${closure.json.data.id}`)).status === 200);
+  const custom = await E.c.post("/api/admin/closures", { providerId: id, startDate: today, endDate: today, reason: "Short day", customHours: "00:00-23:59" });
+  check("HOURS", "closure with special hours -> open with that reason", /special hours: Short day/.test(await status()), await status());
+  await E.c.req("DELETE", `/api/admin/closures/${custom.json.data.id}`);
+  check("HOURS", "after deleting the closures the normal status returns", !/Temporarily|special|Poya/.test(await status()), await status());
+}
+
+// ---------- Photo upload, admin product / order / delivery management ----------
+await (await import("./admin-extras.mjs")).run({ check, db, BASE, mailsTo: mails, E, C, D, verifiedUser });
 
 // ---------- Contact / support form ----------
 {
@@ -303,12 +390,12 @@ const listC = (await C.c.post("/api/adoption", { petId: petC.id, title: "Rex nee
   check("CONTACT", "bad email rejected (400)", (await new Client().post("/api/contact", { ...good, email: "nope" })).status === 400);
   check("CONTACT", "too-short message rejected (400)", (await new Client().post("/api/contact", { ...good, message: "hi" })).status === 400);
   check("CONTACT", "unknown topic rejected (400)", (await new Client().post("/api/contact", { ...good, topic: "<script>" })).status === 400);
-  check("CONTACT", "visitors cannot read messages (403)", (await anon.get("/api/admin/messages")).status === 403);
+  check("CONTACT", "visitors cannot read messages (401)", (await anon.get("/api/admin/messages")).status === 401);
   check("CONTACT", "normal owner cannot read messages (403)", (await C.c.get("/api/admin/messages")).status === 403);
   const list = await E.c.get("/api/admin/messages");
   const mine = list.json?.data?.find((m) => m.email === good.email);
   check("CONTACT", "admin sees the message", list.status === 200 && !!mine);
-  check("CONTACT", "visitors cannot mark done (403)", (await anon.post("/api/admin/messages", { id: mine?.id ?? "x" })).status === 403);
+  check("CONTACT", "visitors cannot mark done (401)", (await anon.post("/api/admin/messages", { id: mine?.id ?? "x" })).status === 401);
   const done = await E.c.post("/api/admin/messages", { id: mine?.id ?? "x" });
   const after = await E.c.get("/api/admin/messages");
   check("CONTACT", "admin marks it done → leaves the open list", done.status === 200 && !after.json.data.some((m) => m.id === mine?.id));

@@ -5,7 +5,7 @@
 export const SAMPLE_ARTICLES = [
   {
     slug: "sample-signs-dog-feels-best",
-    coverImageUrl: "https://images.unsplash.com/photo-1552053831-71594a27632d?auto=format&fit=crop&w=1400&q=80",
+    coverImageUrl: "/samples/photo-1552053831-71594a27632d-1200.webp",
     coverImageAlt: "A golden retriever holding a tulip and looking happy",
     title: "Little signs your dog is feeling their best",
     summary: "What healthy energy, appetite, coat and habits look like, so you notice early when something changes.",
@@ -21,7 +21,7 @@ export const SAMPLE_ARTICLES = [
 - **Toilet habits:** firm stools and normal urination, without straining.
 - **Weight:** you can feel the ribs under a thin layer of fat, and you can see a waist from above.
 
-![A black pug looking calmly at the camera](https://images.unsplash.com/photo-1517849845537-4d257902454a?auto=format&fit=crop&w=1000&q=80)
+![A black pug looking calmly at the camera](/samples/photo-1517849845537-4d257902454a-1200.webp)
 
 ## A quick weekly check
 Once a week, run your hands over your dog from nose to tail. Look in the ears, check the gums, feel for lumps and search for ticks, especially around the ears, neck and between the toes. In Sri Lanka's warm climate ticks are common all year round.
@@ -33,7 +33,7 @@ Go to a vet **straight away** for trouble breathing, collapse, a swollen belly, 
   },
   {
     slug: "sample-tick-fever-basics",
-    coverImageUrl: "https://images.unsplash.com/photo-1543466835-00a7907e9de1?auto=format&fit=crop&w=1400&q=80",
+    coverImageUrl: "/samples/photo-1543466835-00a7907e9de1-1200.webp",
     coverImageAlt: "A happy beagle — check ears, neck and between the toes for ticks",
     title: "Tick fever in dogs: what to watch for",
     summary: "Tick-borne infections are common in Sri Lanka. Learn the signs and why early vet care matters.",
@@ -53,7 +53,7 @@ Signs can appear a week or more after a tick bite, and some dogs show only mild 
 ## What to do
 If you notice these signs, take your dog to a vet promptly. The vet can confirm tick fever with a blood test and decide on treatment. Do not give human medicines: some are poisonous to dogs.
 
-![Small dogs with skin folds need a careful check for ticks too](https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?auto=format&fit=crop&w=1000&q=80)
+![Small dogs with skin folds need a careful check for ticks too](/samples/photo-1583511655857-d19b40a7a54e-1200.webp)
 
 ## Prevention
 - Check your dog for ticks every day, especially after walks.
@@ -63,7 +63,7 @@ If you notice these signs, take your dog to a vet promptly. The vet can confirm 
   },
   {
     slug: "sample-cat-vaccines",
-    coverImageUrl: "https://images.unsplash.com/photo-1573865526739-10659fec78a5?auto=format&fit=crop&w=1400&q=80",
+    coverImageUrl: "/samples/photo-1573865526739-10659fec78a5-1200.webp",
     coverImageAlt: "An orange cat looking up",
     title: "A simple guide to your cat’s vaccines",
     summary: "Which vaccines kittens and adult cats usually need, and how to plan them with your vet.",
@@ -77,7 +77,7 @@ If you notice these signs, take your dog to a vet promptly. The vet can confirm 
 ## The kitten schedule
 Kittens usually start vaccines at about 8 weeks old. They get a few doses a few weeks apart until about 16 weeks, then a booster around their first birthday. Keep your kitten indoors and away from unknown cats until the course is finished.
 
-![A kitten reaching up — kittens start their vaccines at about 8 weeks](https://images.unsplash.com/photo-1592194996308-7b43878e84a6?auto=format&fit=crop&w=1000&q=80)
+![A kitten reaching up — kittens start their vaccines at about 8 weeks](/samples/photo-1592194996308-7b43878e84a6-1200.webp)
 
 ## Adult cats
 Adult cats need boosters, usually every one to three years depending on the vaccine and on your cat's lifestyle. Indoor cats still need their core vaccines.

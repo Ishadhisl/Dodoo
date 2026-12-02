@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { mediaUrl } from "@/lib/media-url";
 import { prisma } from "@/lib/prisma";
 import { currentUser, jsonError } from "@/lib/http";
 
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
     orderBy: { publishedAt: "desc" },
     take: 30
   });
-  return NextResponse.json({ data: listings });
+  return NextResponse.json({ data: listings.map((l) => ({ ...l, pet: { ...l.pet, photoKeys: l.pet.photoKeys.map((k) => mediaUrl(k)).filter((u): u is string => !!u) } })) });
 }
 
 export async function POST(request: Request) {

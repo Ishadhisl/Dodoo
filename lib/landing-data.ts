@@ -1,10 +1,12 @@
 import { prisma } from "@/lib/prisma";
+import { firstMediaUrl, mediaUrl } from "@/lib/media-url";
 
 export type PetCard = { listingId: string | null; name: string; meta: string; img: string; tag: string };
 export type ProductCard = { id: string | null; name: string; kind: string; priceMinor: number; currency: string; img: string; tag: string };
 export type ArticleCard = { slug: string | null; title: string; category: string; date: string | null; img: string; alt?: string };
 
-const u = (id: string, w: number) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${w}&q=82`;
+// Sample photos are saved in public/samples (see scripts/fetch-samples.mjs), so the site does not depend on Unsplash.
+const u = (id: string, w: number) => `/samples/${id}-${w <= 700 ? 650 : 1200}.webp`;
 
 export const SAMPLE_PETS: PetCard[] = [
   { listingId: null, name: "Milo", meta: "2 years · Mixed breed · Colombo", img: u("photo-1552053831-71594a27632d", 650), tag: "Looking for love" },
@@ -25,7 +27,6 @@ export const SAMPLE_ARTICLES: ArticleCard[] = [
 ];
 
 const SPECIES_LABEL: Record<string, string> = { DOG: "Dog", CAT: "Cat", BIRD: "Bird", SMALL_ANIMAL: "Small animal", REPTILE: "Reptile", OTHER: "Pet" };
-const isUrl = (v?: string) => !!v && /^https:\/\//.test(v);
 
 function age(birthDate: Date | null) {
   if (!birthDate) return null;
@@ -48,18 +49,19 @@ export async function loadLandingData() {
     prisma.article.findMany({ where: { status: "PUBLISHED", publishedAt: { lte: new Date() } }, select: { slug: true, title: true, category: true, publishedAt: true, coverImageUrl: true, coverImageAlt: true }, orderBy: { publishedAt: "desc" }, take: 3 }).catch(() => [])
   ]);
 
-  const pets: PetCard[] = listings.map((l, i) => ({
+  const pets: PetCard[] = listings.map((l) => ({
     listingId: l.id,
     name: l.pet.name,
     meta: [age(l.pet.birthDate), l.pet.breed || SPECIES_LABEL[l.pet.species], l.city].filter(Boolean).join(" · "),
-    img: isUrl(l.pet.photoKeys[0]) ? l.pet.photoKeys[0] : SAMPLE_PETS[i % SAMPLE_PETS.length].img,
+    // A real pet without a photo gets the paw placeholder (empty img), never another animal's sample photo.
+    img: firstMediaUrl(l.pet.photoKeys) ?? "",
     tag: "Looking for a home"
   }));
-  const productCards: ProductCard[] = products.map((p, i) => ({
+  const productCards: ProductCard[] = products.map((p) => ({
     id: p.id, name: p.name, kind: p.description.slice(0, 60), priceMinor: p.priceMinor, currency: p.currency,
-    img: isUrl(p.imageKeys[0]) ? p.imageKeys[0] : SAMPLE_PRODUCTS[i % SAMPLE_PRODUCTS.length].img, tag: p.category.toUpperCase()
+    img: firstMediaUrl(p.imageKeys) ?? "", tag: p.category.toUpperCase()
   }));
-  const articleCards: ArticleCard[] = articles.map((a, i) => ({ slug: a.slug, title: a.title, category: a.category.toUpperCase(), date: a.publishedAt?.toISOString() ?? null, img: a.coverImageUrl && /^https:\/\/images\.unsplash\.com\//.test(a.coverImageUrl) ? a.coverImageUrl.replace(/w=\d+/, "w=700") : ARTICLE_IMAGES[i % ARTICLE_IMAGES.length], alt: a.coverImageAlt ?? "" }));
+  const articleCards: ArticleCard[] = articles.map((a) => ({ slug: a.slug, title: a.title, category: a.category.toUpperCase(), date: a.publishedAt?.toISOString() ?? null, img: (mediaUrl(a.coverImageUrl) ?? "").replace(/w=\d+/, "w=700"), alt: a.coverImageAlt ?? "" }));
 
   return {
     pets: pets.length ? pets : SAMPLE_PETS, petsAreSamples: pets.length === 0,

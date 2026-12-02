@@ -1,0 +1,114 @@
+{
+ "results": [
+  {
+   "id": "C1",
+   "title": "Header: the cart is a clear bag icon with a badge; the count updates (390 px and 1280 px)",
+   "status": "PASS",
+   "ms": 7885
+  },
+  {
+   "id": "C2",
+   "title": "No broken images on the home page, the shop section and an article page (390 px and 1280 px)",
+   "status": "PASS",
+   "ms": 22049
+  },
+  {
+   "id": "C3",
+   "title": "Signed out: bag -> Checkout asks to sign in -> after sign-in the checkout opens with the bag intact",
+   "status": "PASS",
+   "ms": 11475
+  },
+  {
+   "id": "C4",
+   "title": "Signed in: district list, delivery fee, phone 071 906 2507, total = items + fee (1280 px and 390 px)",
+   "status": "PASS",
+   "ms": 3960
+  },
+  {
+   "id": "C5a",
+   "title": "Admin: product with 2 uploaded photos, edit price, unpublish (gone from the shop), republish (back)",
+   "status": "PASS",
+   "ms": 16564
+  },
+  {
+   "id": "C5b",
+   "title": "Admin: care center + Poya day + closure change the label on the care card (1280 px and 390 px)",
+   "status": "PASS",
+   "ms": 19512
+  },
+  {
+   "id": "C5c",
+   "title": "Admin: an order goes PAID -> PROCESSING -> SHIPPED with tracking (payment marked with the simulator script)",
+   "status": "PASS",
+   "ms": 5547
+  }
+ ],
+ "evidence": {
+  "header390": {
+   "inView": true,
+   "icon": "#i-bag",
+   "iconPx": 24,
+   "badgeShown": true,
+   "badgePx": 18,
+   "badgeText": "1",
+   "label": "Shopping bag, 1 item",
+   "fontPx": 12
+  },
+  "header1280": {
+   "inView": true,
+   "icon": "#i-bag",
+   "iconPx": 24,
+   "badgeShown": true,
+   "badgePx": 18,
+   "badgeText": "1",
+   "label": "Shopping bag, 1 item",
+   "fontPx": 12
+  },
+  "images1280": {
+   "home": {
+    "total": 22,
+    "broken": 0,
+    "placeholders": 0
+   },
+   "article": {
+    "total": 4,
+    "broken": 0
+   }
+  },
+  "images390": {
+   "home": {
+    "total": 22,
+    "broken": 0,
+    "placeholders": 0
+   },
+   "article": {
+    "total": 4,
+    "broken": 0
+   }
+  },
+  "bagAfterSignIn": [
+   "A very cozy bed x2"
+  ],
+  "order": {
+   "id": "cmx6bq9oz00004sw9o6ipu3jm",
+   "phone": "+94719062507",
+   "district": "Colombo",
+   "shippingMinor": 35000,
+   "totalMinor": 2915000,
+   "itemsMinor": 2880000
+  },
+  "careLabels": {
+   "poya": "Closed today - Poya day",
+   "closure": "Temporarily closed - Renovation"
+  },
+  "simulator": "Order was PENDING. Notify (status 2, LKR 29150.00) -> HTTP 200 OK",
+  "orderFinal": "SHIPPED|Pronto|PR998877"
+ },
+ "consoleProblems": [
+  {
+   "step": "C4 Signed in: district list, delivery fee, phone 071 906 2507, total = items + fee (1280 px and 390 px)",
+   "kind": "exception",
+   "text": "Uncaught Error: Bootstrap's JavaScript requires jQuery"
+  }
+ ]
+}

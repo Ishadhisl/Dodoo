@@ -227,6 +227,9 @@ model Provider {
   verifiedAt    DateTime?
   dataUpdatedAt DateTime     @default(now())
   isActive      Boolean      @default(false)
+  closedOnPoya  Boolean      @default(false)
+  closedOnPublicHolidays Boolean @default(false)
+  closures      ProviderClosure[]
   createdAt     DateTime     @default(now())
   updatedAt     DateTime     @updatedAt
   @@index([countryCode, city, isActive])
@@ -282,6 +285,10 @@ model Order {
   paymentProvider       String?
   providerReference     String?     @unique
   shippingAddress       Json
+  trackingNumber        String?
+  carrier               String?
+  expiresAt             DateTime?
+  stockReserved         Boolean     @default(false)
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
   items                 OrderItem[]
@@ -362,4 +369,31 @@ model ContactMessage {
   createdAt  DateTime  @default(now())
 
   @@index([resolvedAt, createdAt])
+}
+
+model DeliveryRate {
+  id       String  @id @default(cuid())
+  district String  @unique
+  feeMinor Int?
+  active   Boolean @default(true)
+}
+
+model Holiday {
+  id   String   @id @default(cuid())
+  date DateTime @db.Date
+  name String   @db.VarChar(120)
+  kind String   @db.VarChar(10)
+  @@unique([date, kind])
+}
+
+model ProviderClosure {
+  id          String    @id @default(cuid())
+  providerId  String
+  provider    Provider  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  startDate   DateTime  @db.Date
+  endDate     DateTime? @db.Date
+  reason      String    @db.VarChar(160)
+  customHours String?   @db.VarChar(80)
+  createdAt   DateTime  @default(now())
+  @@index([providerId, startDate])
 }

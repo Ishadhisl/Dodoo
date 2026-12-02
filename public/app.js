@@ -27,6 +27,19 @@
     return result;
   }
 
+  // ---------- broken photos become a paw placeholder ----------
+  const PAW = '<svg class="icon" aria-hidden="true"><use href="#i-paw"/></svg>';
+  function pawPlaceholder(img) {
+    if (!(img instanceof HTMLImageElement) || img.dataset.fallback) return;
+    img.dataset.fallback = '1';
+    const ph = document.createElement('span');
+    ph.className = 'photo-placeholder'; ph.setAttribute('role', 'img'); ph.setAttribute('aria-label', img.alt || 'No photo available'); ph.innerHTML = PAW;
+    img.replaceWith(ph);
+  }
+  document.addEventListener('error', (e) => pawPlaceholder(e.target), true);
+  // photos that already failed before this script started
+  document.querySelectorAll('img').forEach((img) => { if (img.complete && img.naturalWidth === 0 && img.src) pawPlaceholder(img); });
+
   // ---------- dialogs (D-11) ----------
   let lastFocus = null;
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -35,7 +48,7 @@
     const root = $('#modal-root');
     if (!root.firstChild) lastFocus = document.activeElement;
     const titled = content.replace('<h2>', '<h2 id="modal-title">');
-    root.innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1"><button type="button" class="modal-close" aria-label="Close dialog">×</button>${titled}</section></div>`;
+    root.innerHTML = `<div class="modal-backdrop"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1"><button type="button" class="modal-close" aria-label="Close dialog"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>${titled}</section></div>`;
     $('.modal-close', root).addEventListener('click', closeModal);
     $('.modal-backdrop', root).addEventListener('mousedown', (e) => { if (e.target.classList.contains('modal-backdrop')) closeModal(); });
     const dialog = $('.modal', root);
@@ -89,7 +102,7 @@
     $$('[data-save]').forEach((button) => {
       const p = pets[+button.dataset.save]; if (!p) return;
       const on = saved.includes(saveKey(p));
-      button.classList.toggle('saved', on); button.setAttribute('aria-pressed', String(on)); button.textContent = on ? '♥' : '♡';
+      button.classList.toggle('saved', on); button.setAttribute('aria-pressed', String(on)); button.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg>';
     });
   }
 
@@ -98,7 +111,9 @@
   // Older versions stored [{name, price}] in dollars: drop anything that isn't the current shape.
   if (!Array.isArray(cart) || cart.some((i) => typeof i?.priceMinor !== 'number' || typeof i?.qty !== 'number')) cart = [];
   function updateCart() {
-    $('.cart-count').textContent = cart.reduce((n, i) => n + i.qty, 0);
+    const count = cart.reduce((n, i) => n + i.qty, 0);
+    const badge = $('.cart-count'); badge.textContent = count; badge.dataset.count = String(count);
+    $('.cart-button').setAttribute('aria-label', `Shopping bag, ${count} ${count === 1 ? 'item' : 'items'}`);
     localStorage.setItem('dodoo-cart', JSON.stringify(cart));
   }
   function addToCart(index) {
@@ -110,34 +125,77 @@
     updateCart();
     showToast(`${p.name} added to your bag`);
   }
-  function cartModal() {
+  // Prices and stock are re-read from the server every time the bag opens, so the bag never shows stale numbers.
+  async function refreshCart() {
+    if (!cart.some((i) => !i.key.startsWith('sample:'))) return '';
+    try {
+      const { data } = await api('/api/products');
+      const byId = new Map(data.map((p) => [p.id, p]));
+      const notes = [];
+      cart = cart.filter((i) => {
+        if (i.key.startsWith('sample:')) return true;
+        const p = byId.get(i.key);
+        if (!p || p.stockQuantity < 1) { notes.push(`${i.name} is no longer available and was removed.`); return false; }
+        if (p.priceMinor !== i.priceMinor) { notes.push(`The price of ${i.name} is now ${formatPrice(p.priceMinor, p.currency)}.`); i.priceMinor = p.priceMinor; }
+        if (i.qty > p.stockQuantity) { notes.push(`Only ${p.stockQuantity} of ${i.name} left, so we lowered the quantity.`); i.qty = p.stockQuantity; }
+        i.maxQty = Math.min(20, p.stockQuantity);
+        return true;
+      });
+      updateCart();
+      return notes.join(' ');
+    } catch { return ''; }
+  }
+  async function cartModal(skipRefresh) {
+    const note = skipRefresh === true ? '' : await refreshCart();
     if (!cart.length) {
-      modal(`<div class="eyebrow">A VERY GOOD BAG <span>✳</span></div><h2>Your little finds</h2><div class="empty-state">Your bag's taking a little nap. Find something lovely in the shop.</div><a class="button button-dark" href="#shop" id="shop-link">Browse the shop <span>↗</span></a>`);
+      modal(`<div class="eyebrow">A VERY GOOD BAG <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Your little finds</h2>${note ? `<p class="modal-note" role="status">${escapeText(note)}</p>` : ''}<div class="empty-state">Your bag's taking a little nap. Find something lovely in the shop.</div><a class="button button-dark" href="#shop" id="shop-link">Browse the shop <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></a>`);
       $('#shop-link').addEventListener('click', closeModal);
       return;
     }
     const totals = cart.reduce((t, i) => ({ ...t, [i.currency]: (t[i.currency] || 0) + i.priceMinor * i.qty }), {});
-    const rows = cart.map((i, idx) => `<article class="cart-row"><div><strong>${escapeText(i.name)}</strong><span>${escapeText(formatPrice(i.priceMinor * i.qty, i.currency))}</span></div><div class="qty"><button type="button" data-qty="${idx}" data-delta="-1" aria-label="One less ${escapeText(i.name)}">−</button><span aria-label="Quantity">${i.qty}</span><button type="button" data-qty="${idx}" data-delta="1" aria-label="One more ${escapeText(i.name)}">+</button><button type="button" class="cart-remove" data-remove="${idx}">Remove</button></div></article>`).join('');
-    const dialog = modal(`<div class="eyebrow">A VERY GOOD BAG <span>✳</span></div><h2>Your little finds</h2><div class="care-list">${rows}</div><p><strong>Total: ${Object.entries(totals).map(([c, m]) => escapeText(formatPrice(m, c))).join(' + ')}</strong></p><p class="modal-note">You pay securely on PayHere (cards, eZ Cash, mCash, bank transfer). Dodoo never sees your card details.</p><button type="button" class="button button-dark" id="checkout-button">Continue to checkout <span>↗</span></button>`);
+    const rows = cart.map((i, idx) => `<article class="cart-row"><div><strong>${escapeText(i.name)}</strong><span>${escapeText(formatPrice(i.priceMinor * i.qty, i.currency))}</span></div><div class="qty"><button type="button" data-qty="${idx}" data-delta="-1" aria-label="One less ${escapeText(i.name)}"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><span aria-label="Quantity">${i.qty}</span><button type="button" data-qty="${idx}" data-delta="1" aria-label="One more ${escapeText(i.name)}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button type="button" class="cart-remove" data-remove="${idx}">Remove</button></div></article>`).join('');
+    const dialog = modal(`<div class="eyebrow">A VERY GOOD BAG <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Your little finds</h2>${note ? `<p class="modal-note" role="status">${escapeText(note)}</p>` : ''}<div class="care-list">${rows}</div><p><strong>Items: ${Object.entries(totals).map(([c, m]) => escapeText(formatPrice(m, c))).join(' + ')}</strong><br><small>Delivery fee is added at checkout, once you choose your district.</small></p><p class="modal-note">${currentAccount ? 'You pay securely on PayHere (cards, eZ Cash, mCash, bank transfer). Dodoo never sees your card details.' : 'Only signed-in customers can buy. You will be asked to sign in or create an account first, and your bag stays here.'}</p><button type="button" class="button button-dark" id="checkout-button">${currentAccount ? 'Continue to checkout' : 'Sign in to check out'} <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button>`);
     dialog.addEventListener('click', (e) => {
       const q = e.target.closest('[data-qty]'), r = e.target.closest('[data-remove]');
-      if (q) { const line = cart[+q.dataset.qty]; line.qty += +q.dataset.delta; if (line.qty < 1) cart.splice(+q.dataset.qty, 1); else line.qty = Math.min(line.qty, 20); updateCart(); cartModal(); }
-      if (r) { cart.splice(+r.dataset.remove, 1); updateCart(); cartModal(); }
+      if (q) {
+        const line = cart[+q.dataset.qty]; line.qty += +q.dataset.delta;
+        if (line.qty < 1) cart.splice(+q.dataset.qty, 1);
+        else { const cap = line.maxQty || 20; if (line.qty > cap) showToast(`Only ${cap} available.`); line.qty = Math.min(line.qty, cap); }
+        updateCart(); cartModal(true);
+      }
+      if (r) { cart.splice(+r.dataset.remove, 1); updateCart(); cartModal(true); }
     });
     $('#checkout-button').addEventListener('click', checkoutModal);
   }
 
-  // ---------- checkout with PayHere (requirement 2) ----------
-  function checkoutModal() {
+  // ---------- checkout with PayHere ----------
+  const LK_MOBILE = /^(?:\+94|0)7\d{8}$/;
+  async function checkoutModal() {
     if (cart.some((i) => i.key.startsWith('sample:'))) { showToast('Sample products can’t be ordered. Remove them from your bag first.'); return; }
     if (!currentAccount) { requireSignIn('Sign in to check out.', checkoutModal); return; }
-    modal(`<div class="eyebrow">ALMOST THERE <span>✳</span></div><h2>Delivery details</h2><form class="modal-form" id="checkout-form"><label>First name<input name="firstName" required maxlength="60" autocomplete="given-name"></label><label>Last name<input name="lastName" required maxlength="60" autocomplete="family-name"></label><label>Mobile number<input name="phone" required type="tel" autocomplete="tel" placeholder="07X XXX XXXX"></label><label>Address<input name="address" required maxlength="200" autocomplete="street-address"></label><label>City<input name="city" required maxlength="80" autocomplete="address-level2"></label><button class="button button-dark" type="submit">Pay with PayHere <span>↗</span></button><p class="modal-status" id="checkout-status" role="status" aria-live="polite"></p></form><p class="modal-note">Prices are checked again on our server. You’ll be taken to PayHere to pay.</p>`);
-    $('#checkout-form').addEventListener('submit', async (e) => {
+    let rates = [];
+    try { rates = (await api('/api/delivery-rates')).data; } catch { /* handled below */ }
+    if (!rates.length) { showToast('Delivery is not available right now. Please try again later.'); return; }
+    const currency = cart[0].currency;
+    const subtotal = cart.reduce((n, i) => n + i.priceMinor * i.qty, 0);
+    modal(`<div class="eyebrow">ALMOST THERE <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Delivery details</h2><form class="modal-form" id="checkout-form" novalidate><label>First name<input name="firstName" required maxlength="60" autocomplete="given-name"></label><label>Last name<input name="lastName" required maxlength="60" autocomplete="family-name"></label><label>Mobile number (we call this if there is a delivery problem)<input name="phone" required type="tel" inputmode="tel" autocomplete="tel" placeholder="077 123 4567"></label><label>Delivery address<input name="address" required maxlength="200" autocomplete="street-address" placeholder="House no, street"></label><label>District<select name="district" required><option value="">Choose your district</option>${rates.map((r) => `<option value="${escapeText(r.district)}" data-fee="${r.feeMinor}">${escapeText(r.district)}</option>`).join('')}</select></label><label>City / town<input name="city" required maxlength="80" autocomplete="address-level2"></label><label>Postal code (optional)<input name="postalCode" inputmode="numeric" maxlength="10" autocomplete="postal-code"></label><dl class="checkout-summary"><div><dt>Items</dt><dd>${escapeText(formatPrice(subtotal, currency))}</dd></div><div><dt>Delivery</dt><dd id="fee-line">Choose a district</dd></div><div><dt><strong>Total</strong></dt><dd><strong id="total-line">${escapeText(formatPrice(subtotal, currency))}</strong></dd></div></dl><button class="button button-dark" type="submit">Pay with PayHere <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="checkout-status" role="status" aria-live="polite"></p></form><p class="modal-note">Prices and stock are checked again on our server. We hold your items for 30 minutes while you pay on PayHere.</p>`);
+    const form = $('#checkout-form'), status = $('#checkout-status');
+    form.elements.district.addEventListener('change', (e) => {
+      const fee = e.target.selectedOptions[0]?.dataset.fee;
+      $('#fee-line').textContent = fee === undefined ? 'Choose a district' : (+fee ? formatPrice(+fee, currency) : 'Free');
+      $('#total-line').textContent = formatPrice(subtotal + (fee === undefined ? 0 : +fee), currency);
+    });
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const form = e.currentTarget, button = $('button[type="submit"]', form), status = $('#checkout-status');
+      const button = $('button[type="submit"]', form), f = Object.fromEntries(new FormData(form));
+      for (const k of ['firstName', 'lastName', 'address', 'city']) if (!String(f[k] || '').trim()) { status.textContent = 'Please fill in every field.'; form.elements[k].focus(); return; }
+      if (!LK_MOBILE.test(String(f.phone).replace(/[\s-]/g, ''))) { status.textContent = 'Enter a Sri Lankan mobile number such as 077 123 4567.'; form.elements.phone.focus(); return; }
+      if (!f.district) { status.textContent = 'Choose your district.'; form.elements.district.focus(); return; }
+      if (f.postalCode && !/^\d+$/.test(f.postalCode)) { status.textContent = 'Postal code can only have digits.'; form.elements.postalCode.focus(); return; }
+      if (!f.postalCode) delete f.postalCode;
       button.disabled = true; status.textContent = 'Preparing your order…';
       try {
-        const { data } = await api('/api/orders', { method: 'POST', body: JSON.stringify({ items: cart.map((i) => ({ productId: i.key, quantity: i.qty })), shipping: Object.fromEntries(new FormData(form)) }) });
+        const { data } = await api('/api/orders', { method: 'POST', body: JSON.stringify({ items: cart.map((i) => ({ productId: i.key, quantity: i.qty })), shipping: f }) });
         localStorage.setItem('dodoo-pending-order', data.orderId);
         const pay = document.createElement('form');
         pay.method = 'POST'; pay.action = data.checkout.action; pay.hidden = true;
@@ -147,19 +205,19 @@
     });
   }
   async function ordersModal() {
-    modal(`<div class="eyebrow">YOUR ORDERS <span>✳</span></div><h2>My orders</h2><p id="orders-status">Loading…</p><div class="inbox-list" id="orders-list"></div>`);
+    modal(`<div class="eyebrow">YOUR ORDERS <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>My orders</h2><p id="orders-status">Loading…</p><div class="inbox-list" id="orders-list"></div>`);
     try {
       const { data } = await api('/api/orders');
       const list = $('#orders-list'); if (!list) return;
       $('#orders-status').textContent = data.length ? '' : 'No orders yet.';
-      list.innerHTML = data.map((o) => `<article class="inbox-item"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong><small> · ${escapeText(new Date(o.createdAt).toLocaleDateString())} · ${escapeText(o.status.toLowerCase())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><strong>${escapeText(formatPrice(o.totalMinor, o.currency))}</strong></article>`).join('');
+      list.innerHTML = data.map((o) => `<article class="inbox-item"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong><small> · ${escapeText(new Date(o.createdAt).toLocaleDateString())} · ${escapeText(o.status.toLowerCase())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><small>Delivery ${escapeText(formatPrice(o.shippingMinor || 0, o.currency))}</small><br><strong>${escapeText(formatPrice(o.totalMinor, o.currency))}</strong>${o.trackingNumber ? `<p>Tracking: ${escapeText(o.carrier || 'courier')} ${escapeText(o.trackingNumber)}</p>` : ''}</article>`).join('');
     } catch (error) { $('#orders-status').textContent = error.message; }
   }
 
   // ---------- account ----------
   function drawOwnedPets(all = []) {
     const dash = $('#pets-dashboard'); if (!dash) return;
-    dash.innerHTML = all.map((p) => `<button type="button" class="owned-pet" data-pet="${escapeText(p.id)}" aria-label="Open ${escapeText(p.name)}'s profile"><span aria-hidden="true">${p.species === 'CAT' ? '🐈' : '🐾'}</span><div><strong>${escapeText(p.name)}</strong><small>${escapeText([p.species, p.breed].filter(Boolean).join(' · '))}</small></div></button>`).join('') + `<button type="button" class="add-pet-card" data-action="add-pet"><span aria-hidden="true">＋</span>Add a pet</button>`;
+    dash.innerHTML = all.map((p) => `<button type="button" class="owned-pet" data-pet="${escapeText(p.id)}" aria-label="Open ${escapeText(p.name)}'s profile"><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-paw"/></svg></span><div><strong>${escapeText(p.name)}</strong><small>${escapeText([p.species, p.breed].filter(Boolean).join(' · '))}</small></div></button>`).join('') + `<button type="button" class="add-pet-card" data-action="add-pet"><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></span>Add a pet</button>`;
   }
   async function loadAccount() {
     try {
@@ -174,7 +232,7 @@
 
   function accountModal(mode = 'signin', note = '') {
     if (currentAccount) {
-      modal(`<div class="eyebrow">YOUR DODOO ACCOUNT <span>✳</span></div><h2>Hello, ${escapeText(currentAccount.name || 'friend')}.</h2><p>${escapeText(currentAccount.email)}</p><p id="notif-summary" class="modal-note">Checking for messages…</p><div class="modal-actions"><button type="button" class="button button-dark" id="inbox-button">My listings &amp; inquiries <span>↗</span></button><button type="button" class="button" id="orders-button">My orders</button><button type="button" class="button" id="signout-button">Sign out</button></div>`);
+      modal(`<div class="eyebrow">YOUR DODOO ACCOUNT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Hello, ${escapeText(currentAccount.name || 'friend')}.</h2><p>${escapeText(currentAccount.email)}</p><p id="notif-summary" class="modal-note">Checking for messages…</p><div class="modal-actions"><button type="button" class="button button-dark" id="inbox-button">My listings &amp; inquiries <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button type="button" class="button" id="orders-button">My orders</button><button type="button" class="button" id="signout-button">Sign out</button></div>`);
       $('#orders-button').addEventListener('click', ordersModal);
       api('/api/notifications').then((r) => { const s = $('#notif-summary'); if (s) s.textContent = r.unread ? `You have ${r.unread} new notification${r.unread === 1 ? '' : 's'}.` : 'No new notifications.'; }).catch(() => { const s = $('#notif-summary'); if (s) s.textContent = ''; });
       $('#inbox-button').addEventListener('click', inboxModal);
@@ -183,9 +241,9 @@
     }
     const signup = mode === 'signup';
     const links = signup
-      ? `<div class="account-links"><button class="account-link" type="button" data-account-mode="signin">Already have an account? <strong>Sign in</strong><span aria-hidden="true">↗</span></button></div>`
-      : `<div class="account-links"><button class="account-link" type="button" data-action="password-reset">Forgot your password?<strong>Reset it</strong><span aria-hidden="true">↗</span></button><button class="account-link account-link-accent" type="button" data-account-mode="signup">New to Dodoo?<strong>Create an account</strong><span aria-hidden="true">↗</span></button></div>`;
-    modal(`<div class="eyebrow">WELCOME TO DODOO <span>✳</span></div><h2>${signup ? 'Make room for more love.' : "Let's make their day."}</h2><p>${note ? escapeText(note) : signup ? 'Create a secure account to keep all their little things in one happy place.' : 'Sign in to see your pets, saved listings, and reminders.'}</p><form class="modal-form" id="account-form" data-mode="${signup ? 'signup' : 'signin'}">${signup ? '<label>Your name<input name="name" required maxlength="80" autocomplete="name" placeholder="Your name"></label>' : ''}<label>Email address<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="At least 8 characters"></label><button class="button button-dark" type="submit">${signup ? 'Create account' : 'Sign in'} <span>↗</span></button><p class="modal-status" id="account-status" role="status" aria-live="polite"></p></form>${links}<p class="modal-note">${signup ? 'We’ll send a verification email — check your spam folder if it doesn’t arrive.' : 'Your pet profiles stay private to your account.'}</p>`);
+      ? `<div class="account-links"><button class="account-link" type="button" data-account-mode="signin">Already have an account? <strong>Sign in</strong><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button></div>`
+      : `<div class="account-links"><button class="account-link" type="button" data-action="password-reset">Forgot your password?<strong>Reset it</strong><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button class="account-link account-link-accent" type="button" data-account-mode="signup">New to Dodoo?<strong>Create an account</strong><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button></div>`;
+    modal(`<div class="eyebrow">WELCOME TO DODOO <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${signup ? 'Make room for more love.' : "Let's make their day."}</h2><p>${note ? escapeText(note) : signup ? 'Create a secure account to keep all their little things in one happy place.' : 'Sign in to see your pets, saved listings, and reminders.'}</p><form class="modal-form" id="account-form" data-mode="${signup ? 'signup' : 'signin'}">${signup ? '<label>Your name<input name="name" required maxlength="80" autocomplete="name" placeholder="Your name"></label>' : ''}<label>Email address<input name="email" type="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password<input name="password" type="password" required minlength="8" maxlength="128" autocomplete="${signup ? 'new-password' : 'current-password'}" placeholder="At least 8 characters"></label><button class="button button-dark" type="submit">${signup ? 'Create account' : 'Sign in'} <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="account-status" role="status" aria-live="polite"></p></form>${links}<p class="modal-note">${signup ? 'We’ll send a verification email — check your spam folder if it doesn’t arrive.' : 'Your pet profiles stay private to your account.'}</p>`);
     $$('[data-account-mode]').forEach((b) => b.addEventListener('click', () => accountModal(b.dataset.accountMode)));
     $('#account-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -195,7 +253,7 @@
       try {
         await api(form.dataset.mode === 'signup' ? '/api/auth/sign-up/email' : '/api/auth/sign-in/email', { method: 'POST', body: JSON.stringify({ ...data, callbackURL: location.origin }) });
         if (form.dataset.mode === 'signup') {
-          modal(`<div class="eyebrow">ONE LITTLE LAST STEP <span>✳</span></div><h2>Check your email</h2><p>We sent a verification link to <strong>${escapeText(data.email)}</strong>. Open the link to activate your account.</p><p class="mailpit-note">It can take a minute. If you can’t find it, check your spam folder. <strong>Already signed up with this email before?</strong> We don’t send a second link when you sign up again. Go back and <em>sign in</em> instead: if the email isn’t verified yet, we’ll send a new link. (Local testing without a real email setup? The email is in Mailpit at <strong>localhost:8025</strong>.)</p><button class="button button-dark" type="button" id="back-to-signin">Back to sign in</button>`);
+          modal(`<div class="eyebrow">ONE LITTLE LAST STEP <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Check your email</h2><p>We sent a verification link to <strong>${escapeText(data.email)}</strong>. Open the link to activate your account.</p><p class="mailpit-note">It can take a minute. If you can’t find it, check your spam folder. <strong>Already signed up with this email before?</strong> We don’t send a second link when you sign up again. Go back and <em>sign in</em> instead: if the email isn’t verified yet, we’ll send a new link. (Local testing without a real email setup? The email is in Mailpit at <strong>localhost:8025</strong>.)</p><button class="button button-dark" type="button" id="back-to-signin">Back to sign in</button>`);
           $('#back-to-signin').addEventListener('click', () => accountModal('signin'));
           return;
         }
@@ -205,7 +263,7 @@
         status.textContent = error.status === 403 && /verif/i.test(error.message)
           ? 'Your email isn’t verified yet. We just sent a new verification link to your inbox — open it (check spam too), then sign in again.'
           : (error.message || 'Sign-in is not available right now.');
-        button.disabled = false; button.innerHTML = `${signup ? 'Create account' : 'Sign in'} <span>↗</span>`;
+        button.disabled = false; button.innerHTML = `${signup ? 'Create account' : 'Sign in'} <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>`;
       }
     });
   }
@@ -214,14 +272,14 @@
   function requireSignIn(why, next) { afterSignIn = next; accountModal('signin', why); }
 
   function passwordResetModal() {
-    modal(`<div class="eyebrow">A FRESH START <span>✳</span></div><h2>Reset your password</h2><p>We’ll email you a secure reset link. Resetting signs you out on every other device.</p><form class="modal-form" id="reset-form"><label>Email address<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label><button class="button button-dark" type="submit">Send reset link <span>↗</span></button><p class="modal-status" id="reset-status" role="status" aria-live="polite"></p></form><button class="text-link reset-back" type="button" data-action="account">Back to sign in</button>`);
+    modal(`<div class="eyebrow">A FRESH START <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Reset your password</h2><p>We’ll email you a secure reset link. Resetting signs you out on every other device.</p><form class="modal-form" id="reset-form"><label>Email address<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label><button class="button button-dark" type="submit">Send reset link <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="reset-status" role="status" aria-live="polite"></p></form><button class="text-link reset-back" type="button" data-action="account">Back to sign in</button>`);
     $('#reset-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const form = e.currentTarget, button = $('button[type="submit"]', form), status = $('#reset-status');
       button.disabled = true; status.textContent = 'Sending…';
       try {
         await api('/api/auth/request-password-reset', { method: 'POST', body: JSON.stringify({ email: new FormData(form).get('email'), redirectTo: `${location.origin}/reset-password` }) });
-        modal(`<div class="eyebrow">CHECK YOUR EMAIL <span>✳</span></div><h2>If that email is registered…</h2><p>A password reset link is on its way.</p><button class="button button-dark" type="button" id="reset-back-signin">Back to sign in</button>`);
+        modal(`<div class="eyebrow">CHECK YOUR EMAIL <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>If that email is registered…</h2><p>A password reset link is on its way.</p><button class="button button-dark" type="button" id="reset-back-signin">Back to sign in</button>`);
         $('#reset-back-signin').addEventListener('click', () => accountModal('signin'));
       } catch (error) { status.textContent = error.message || 'Could not send a reset link just now.'; button.disabled = false; }
     });
@@ -252,7 +310,7 @@
   function petModal() {
     // Ask for sign-in first so nothing typed is lost.
     if (!currentAccount) { requireSignIn('Sign in first to save a private pet profile.', petModal); return; }
-    modal(`<div class="eyebrow">YOUR LITTLE COMPANION <span>✳</span></div><h2>Add your pet</h2><p>Start a happy little home for all their important details.</p><form class="modal-form" id="pet-form"><label>Pet's name<input name="name" required maxlength="80" placeholder="e.g. Milo"></label><label>Species<select name="species" required><option value="">Choose one</option><option value="DOG">Dog</option><option value="CAT">Cat</option><option value="BIRD">Bird</option><option value="SMALL_ANIMAL">Small animal</option><option value="REPTILE">Reptile</option><option value="OTHER">Other</option></select></label><label>Breed, if known<input name="breed" maxlength="100" placeholder="e.g. Mixed breed"></label>${birthDateFields()}<label>Weight in kg<input name="weightKg" type="number" min="0.1" max="500" step="0.1" placeholder="Optional"></label><button class="button button-dark" type="submit">Save pet securely <span>↗</span></button><p class="modal-status" id="pet-status" role="status" aria-live="polite"></p></form>`);
+    modal(`<div class="eyebrow">YOUR LITTLE COMPANION <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Add your pet</h2><p>Start a happy little home for all their important details.</p><form class="modal-form" id="pet-form"><label>Pet's name<input name="name" required maxlength="80" placeholder="e.g. Milo"></label><label>Species<select name="species" required><option value="">Choose one</option><option value="DOG">Dog</option><option value="CAT">Cat</option><option value="BIRD">Bird</option><option value="SMALL_ANIMAL">Small animal</option><option value="REPTILE">Reptile</option><option value="OTHER">Other</option></select></label><label>Breed, if known<input name="breed" maxlength="100" placeholder="e.g. Mixed breed"></label>${birthDateFields()}<label>Weight in kg<input name="weightKg" type="number" min="0.1" max="500" step="0.1" placeholder="Optional"></label><button class="button button-dark" type="submit">Save pet securely <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="pet-status" role="status" aria-live="polite"></p></form>`);
     wireBirthDate($('#pet-form'));
     $('#pet-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -271,12 +329,12 @@
   function inquire(index) {
     const pet = pets[index]; if (!pet) return;
     if (!pet.listingId) {
-      modal(`<div class="eyebrow">A NEW FRIEND? <span>✳</span></div><h2>${escapeText(pet.name)} is a sample</h2><p>The pets shown here are illustrative samples, so there is no caregiver to contact yet. Real listings will appear here once caregivers publish them.</p><button type="button" class="button button-dark" id="sample-ok">Got it</button>`);
+      modal(`<div class="eyebrow">A NEW FRIEND? <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${escapeText(pet.name)} is a sample</h2><p>The pets shown here are illustrative samples, so there is no caregiver to contact yet. Real listings will appear here once caregivers publish them.</p><button type="button" class="button button-dark" id="sample-ok">Got it</button>`);
       $('#sample-ok').addEventListener('click', closeModal);
       return;
     }
     if (!currentAccount) { requireSignIn(`Sign in to send a message about ${pet.name}.`, () => inquire(index)); return; }
-    modal(`<div class="eyebrow">A NEW FRIEND? <span>✳</span></div><h2>Ask about ${escapeText(pet.name)}</h2><p>Your message, name and email (${escapeText(currentAccount.email)}) will be sent to ${escapeText(pet.name)}’s caregiver so they can reply to you.</p><form class="modal-form" id="inquiry-form"><label>A little about you<textarea name="message" required minlength="20" maxlength="3000" placeholder="Tell them about your home and why ${escapeText(pet.name)} caught your eye…"></textarea></label><button class="button button-dark" type="submit">Send inquiry <span>↗</span></button><p class="modal-status" id="inquiry-status" role="status" aria-live="polite"></p></form>`);
+    modal(`<div class="eyebrow">A NEW FRIEND? <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Ask about ${escapeText(pet.name)}</h2><p>Your message, name and email (${escapeText(currentAccount.email)}) will be sent to ${escapeText(pet.name)}’s caregiver so they can reply to you.</p><form class="modal-form" id="inquiry-form"><label>A little about you<textarea name="message" required minlength="20" maxlength="3000" placeholder="Tell them about your home and why ${escapeText(pet.name)} caught your eye…"></textarea></label><button class="button button-dark" type="submit">Send inquiry <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="inquiry-status" role="status" aria-live="polite"></p></form>`);
     $('#inquiry-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const form = e.currentTarget, button = $('button[type="submit"]', form), status = $('#inquiry-status');
@@ -289,14 +347,14 @@
   }
 
   async function inboxModal() {
-    modal(`<div class="eyebrow">YOUR LISTINGS <span>✳</span></div><h2>Listings &amp; inquiries</h2><p id="inbox-status">Loading…</p><div class="inbox-list" id="inbox-list"></div>`);
+    modal(`<div class="eyebrow">YOUR LISTINGS <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Listings &amp; inquiries</h2><p id="inbox-status">Loading…</p><div class="inbox-list" id="inbox-list"></div>`);
     try {
       const { data } = await api('/api/adoption/mine');
       const list = $('#inbox-list'), status = $('#inbox-status');
       if (!list) return;
       if (!data.length) { status.textContent = 'You have no adoption listings yet.'; return; }
       status.textContent = 'People who wrote to you about your listings. Reply to them by email.';
-      list.innerHTML = data.map((l) => `<article class="inbox-item"><strong>${escapeText(l.pet.name)} · ${escapeText(l.title)}</strong><small> — ${escapeText(l.status.replaceAll('_', ' ').toLowerCase())}</small>${l.inquiries.length ? l.inquiries.map((q) => `<div class="inbox-item"><strong>${escapeText(q.adopter.name)}</strong> · <a href="mailto:${encodeURIComponent(q.adopter.email)}">${escapeText(q.adopter.email)}</a><small> · ${escapeText(new Date(q.updatedAt).toLocaleDateString())} · ${escapeText(q.status.toLowerCase())}</small><p>${escapeText(q.message)}</p>${l.status === 'PUBLISHED' ? `<button type="button" class="text-link" data-adopted="${escapeText(l.id)}" data-inquiry="${escapeText(q.id)}" data-who="${escapeText(q.adopter.name)}" data-pet-name="${escapeText(l.pet.name)}">${escapeText(q.adopter.name)} adopted ${escapeText(l.pet.name)} — transfer the profile ↗</button>` : ''}</div>`).join('') : '<p>No inquiries yet.</p>'}</article>`).join('');
+      list.innerHTML = data.map((l) => `<article class="inbox-item"><strong>${escapeText(l.pet.name)} · ${escapeText(l.title)}</strong><small> — ${escapeText(l.status.replaceAll('_', ' ').toLowerCase())}</small>${l.inquiries.length ? l.inquiries.map((q) => `<div class="inbox-item"><strong>${escapeText(q.adopter.name)}</strong> · <a href="mailto:${encodeURIComponent(q.adopter.email)}">${escapeText(q.adopter.email)}</a><small> · ${escapeText(new Date(q.updatedAt).toLocaleDateString())} · ${escapeText(q.status.toLowerCase())}</small><p>${escapeText(q.message)}</p>${l.status === 'PUBLISHED' ? `<button type="button" class="text-link" data-adopted="${escapeText(l.id)}" data-inquiry="${escapeText(q.id)}" data-who="${escapeText(q.adopter.name)}" data-pet-name="${escapeText(l.pet.name)}">${escapeText(q.adopter.name)} adopted ${escapeText(l.pet.name)} — transfer the profile <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>` : ''}</div>`).join('') : '<p>No inquiries yet.</p>'}</article>`).join('');
       list.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-adopted]'); if (!b) return;
         if (b.dataset.confirm !== 'yes') { b.dataset.confirm = 'yes'; b.textContent = `Confirm: move ${b.dataset.petName}'s profile and health records to ${b.dataset.who}? Tap again.`; return; }
@@ -343,13 +401,13 @@
   function careCard(p, i, origin) {
     const s = p.openNow || { status: 'unknown', label: 'Hours not listed — call ahead' };
     const hasPoint = p.latitude != null && p.longitude != null;
-    return `<article class="care-card" data-care="${i}" tabindex="0"><div class="care-card-head"><strong>${escapeText(p.name)}</strong><span class="status status-${escapeText(s.status)}">${escapeText(s.label)}</span></div><span>${p.distanceKm != null ? `<span class="distance">${escapeText(p.distanceKm)} km away</span> · ` : ''}${escapeText(TYPE_LABEL[p.type] || 'Care')} · ${escapeText(p.address)}</span>${p.services?.length ? `<span>${escapeText(p.services.join(', '))}</span>` : ''}${s.today ? `<span>Today: ${escapeText(s.today)}</span>` : ''}<details><summary>Opening hours</summary>${hoursHtml(p.openingHours)}</details><span class="care-links">${p.phone ? `<a href="tel:${escapeText(p.phone.replace(/[^+\d]/g, ''))}">📞 ${escapeText(p.phone)}</a>` : ''}${hasPoint ? `<a href="${mapsDirections(p, origin)}" target="_blank" rel="noopener noreferrer">Directions in Google Maps ↗</a>` : ''}</span></article>`;
+    return `<article class="care-card" data-care="${i}" tabindex="0"><div class="care-card-head"><strong>${escapeText(p.name)}</strong><span class="status status-${escapeText(s.status)}">${escapeText(s.label)}</span></div><span>${p.distanceKm != null ? `<span class="distance">${escapeText(p.distanceKm)} km away</span> · ` : ''}${escapeText(TYPE_LABEL[p.type] || 'Care')} · ${escapeText(p.address)}</span>${p.services?.length ? `<span>${escapeText(p.services.join(', '))}</span>` : ''}${s.today ? `<span>Today: ${escapeText(s.today)}</span>` : ''}<details><summary>Opening hours</summary>${hoursHtml(p.openingHours)}</details><span class="care-links">${p.phone ? `<a href="tel:${escapeText(p.phone.replace(/[^+\d]/g, ''))}">📞 ${escapeText(p.phone)}</a>` : ''}${hasPoint ? `<a href="${mapsDirections(p, origin)}" target="_blank" rel="noopener noreferrer">Directions in Google Maps <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>` : ''}</span></article>`;
   }
 
   async function careModal(results = [], place = '', origin = null) {
     const withPoints = results.filter((p) => p.latitude != null && p.longitude != null);
     const list = results.map((p, i) => careCard(p, i, origin)).join('');
-    const dialog = modal(`<div class="eyebrow">GOOD CARE, CLOSE BY <span>✳</span></div><h2>${results.length ? 'Care around you' : (origin ? 'Vet clinics near you' : `Vet clinics ${escapeText(place)}`)}</h2><p>${results.length ? `Verified providers ${escapeText(place)}. “Open now” uses Sri Lanka time and the hours we have on file, so please call ahead.` : `${origin ? 'We don’t have any Dodoo-verified clinics within 25 km of your location yet.' : `We don’t have verified providers ${escapeText(place)} yet.`} Here is what Google Maps shows for veterinary clinics ${origin ? 'near you' : escapeText(place)}:</p><iframe class="care-map care-map-google" title="Veterinary clinics on Google Maps" loading="lazy" referrerpolicy="no-referrer" src="${googleVetEmbed(place, origin)}"></iframe><p><a class="button button-dark" href="${googleVetSearch(place, origin)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></p><p class="modal-note">These results come from Google Maps and are not verified by Dodoo. Call ahead to confirm opening hours.`}</p>${withPoints.length ? '<div id="care-map" class="care-map" role="region" aria-label="Map of care centers"></div>' : ''}${list ? `<div class="care-list">${list}</div>` : ''}${results.length ? '<p class="modal-note">Map © OpenStreetMap contributors. Only providers verified by Dodoo are listed. Dodoo does not take bookings — please call the provider.</p>' : ''}`);
+    const dialog = modal(`<div class="eyebrow">GOOD CARE, CLOSE BY <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${results.length ? 'Care around you' : (origin ? 'Vet clinics near you' : `Vet clinics ${escapeText(place)}`)}</h2><p>${results.length ? `Verified providers ${escapeText(place)}. “Open now” uses Sri Lanka time and the hours we have on file, so please call ahead.` : `${origin ? 'We don’t have any Dodoo-verified clinics within 25 km of your location yet.' : `We don’t have verified providers ${escapeText(place)} yet.`} Here is what Google Maps shows for veterinary clinics ${origin ? 'near you' : escapeText(place)}:</p><iframe class="care-map care-map-google" title="Veterinary clinics on Google Maps" loading="lazy" referrerpolicy="no-referrer" src="${googleVetEmbed(place, origin)}"></iframe><p><a class="button button-dark" href="${googleVetSearch(place, origin)}" target="_blank" rel="noopener noreferrer">Open in Google Maps <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p><p class="modal-note">These results come from Google Maps and are not verified by Dodoo. Call ahead to confirm opening hours.`}</p>${withPoints.length ? '<div id="care-map" class="care-map" role="region" aria-label="Map of care centers"></div>' : ''}${list ? `<div class="care-list">${list}</div>` : ''}${results.length ? '<p class="modal-note">Map © OpenStreetMap contributors. Only providers verified by Dodoo are listed. Dodoo does not take bookings — please call the provider.</p>' : ''}`);
     dialog.classList.add('wide');
     if (!withPoints.length) return;
     try {
@@ -362,7 +420,7 @@
       results.forEach((p, i) => {
         if (p.latitude == null || p.longitude == null) return;
         const status = p.openNow?.status || 'unknown';
-        const icon = L.divIcon({ className: '', html: `<span class="map-pin map-pin-${status}">🐾</span>`, iconSize: [34, 34], iconAnchor: [17, 34], popupAnchor: [0, -30] });
+        const icon = L.divIcon({ className: '', html: `<span class="map-pin map-pin-${status}"><svg class="icon" aria-hidden="true"><use href="#i-paw"/></svg></span>`, iconSize: [34, 34], iconAnchor: [17, 34], popupAnchor: [0, -30] });
         const m = L.marker([p.latitude, p.longitude], { icon, title: p.name }).addTo(map);
         const pop = document.createElement('div');
         const name = document.createElement('strong'); name.textContent = p.name;
@@ -395,7 +453,7 @@
       careModal(data, place, origin);
     } catch (error) {
       result.textContent = '';
-      modal(`<div class="eyebrow">GOOD CARE, CLOSE BY <span>✳</span></div><h2>Search is not working right now</h2><p>${escapeText(error.message || 'Something went wrong.')} Please try again in a moment.</p><button type="button" class="button button-dark" id="care-error-ok">OK</button>`);
+      modal(`<div class="eyebrow">GOOD CARE, CLOSE BY <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Search is not working right now</h2><p>${escapeText(error.message || 'Something went wrong.')} Please try again in a moment.</p><button type="button" class="button button-dark" id="care-error-ok">OK</button>`);
       $('#care-error-ok').addEventListener('click', closeModal);
     }
   }
@@ -419,7 +477,7 @@
   }
   function healthModal() {
     healthHistory = [];
-    modal(`<div class="eyebrow">HERE FOR THE LITTLE WORRIES <span>✳</span></div><h2>Ask Dodoo</h2><p>Tell us what's going on, in English or Sinhala. You can add up to three photos (JPG, PNG or WebP, under 5 MB). Photos are used only for this answer and are not stored.</p><div class="health-thread" aria-live="polite"><div class="chat-bubble assistant-bubble">Hi there! What have you noticed about your pet? If they have trouble breathing, collapse, severe bleeding, or may have eaten something toxic, contact an emergency vet now.</div></div><form class="health-form" id="health-form"><label class="sr-only" for="health-message">Your question</label><textarea id="health-message" required maxlength="2000" placeholder="What's going on with your pet?" data-autofocus></textarea><button type="submit" aria-label="Send question">↑</button></form><label class="modal-form"><span>Optional photos</span><input type="file" id="health-files" accept="image/jpeg,image/png,image/webp" multiple></label><p class="modal-note" id="ai-mode" aria-live="polite"></p><p class="modal-note">Informational guidance only. Not a diagnosis or a substitute for veterinary care.</p>`);
+    modal(`<div class="eyebrow">HERE FOR THE LITTLE WORRIES <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Ask Dodoo</h2><p>Tell us what's going on, in English or Sinhala. You can add up to three photos (JPG, PNG or WebP, under 5 MB). Photos are used only for this answer and are not stored.</p><div class="health-thread" aria-live="polite"><div class="chat-bubble assistant-bubble">Hi there! What have you noticed about your pet? If they have trouble breathing, collapse, severe bleeding, or may have eaten something toxic, contact an emergency vet now.</div></div><form class="health-form" id="health-form"><label class="sr-only" for="health-message">Your question</label><textarea id="health-message" required maxlength="2000" placeholder="What's going on with your pet?" data-autofocus></textarea><button type="submit" aria-label="Send question"><svg class="icon" aria-hidden="true"><use href="#i-arrow-up"/></svg></button></form><label class="modal-form"><span>Optional photos</span><input type="file" id="health-files" accept="image/jpeg,image/png,image/webp" multiple></label><p class="modal-note" id="ai-mode" aria-live="polite"></p><p class="modal-note">Informational guidance only. Not a diagnosis or a substitute for veterinary care.</p>`);
     $('#health-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const field = $('textarea', e.currentTarget), msg = field.value.trim();
@@ -456,8 +514,8 @@
     const vaccines = Array.isArray(pet.vaccinations) ? pet.vaccinations : [];
     const today = new Date().toISOString().slice(0, 10);
     const reminders = pet.reminders.map((r) => `<li><label><input type="checkbox" data-reminder="${escapeText(r.id)}" ${r.completedAt ? 'checked' : ''}> ${escapeText(new Date(r.dueAt).toLocaleDateString())} — ${escapeText(r.title)}</label> <button type="button" class="cart-remove" data-del-reminder="${escapeText(r.id)}">Delete</button></li>`).join('');
-    const dialog = modal(`<div class="eyebrow">${escapeText(pet.species.replace('_', ' '))} <span>✳</span></div><h2>${escapeText(pet.name)}</h2>
-      <div class="modal-actions"><a class="button button-dark" href="/api/pets/${encodeURIComponent(pet.id)}/export" download>Download health record (PDF) <span>↗</span></a><button type="button" class="button" id="adopt-out">Find ${escapeText(pet.name)} a new home</button></div>
+    const dialog = modal(`<div class="eyebrow">${escapeText(pet.species.replace('_', ' '))} <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${escapeText(pet.name)}</h2>
+      <div class="modal-actions"><a class="button button-dark" href="/api/pets/${encodeURIComponent(pet.id)}/export" download>Download health record (PDF) <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></a><button type="button" class="button" id="adopt-out">Find ${escapeText(pet.name)} a new home</button></div>
       <h3>Checkups &amp; reminders</h3><ul class="inbox-list" style="list-style:none;padding:0">${reminders || '<li>No reminders yet.</li>'}</ul>
       <form class="modal-form" id="reminder-form"><label>Reminder<input name="title" required minlength="2" maxlength="120" placeholder="e.g. Annual checkup"></label><label>Date<input name="date" type="date" required min="${today}"></label><button class="button" type="submit">Add reminder</button></form>
       <h3>Health record</h3>
@@ -505,7 +563,7 @@
   }
 
   function adoptionPostModal(pet) {
-    modal(`<div class="eyebrow">A NEW CHAPTER <span>✳</span></div><h2>Find ${escapeText(pet.name)} a loving home</h2><p>Our team reviews every listing before it goes live. Interested people will message you here and by email.</p><form class="modal-form" id="adoption-post-form"><label>Title<input name="title" required minlength="5" maxlength="120" value="${escapeText(pet.name)} is looking for a family"></label><label>${escapeText(pet.name)}'s story<textarea name="story" required minlength="30" maxlength="6000" rows="5" placeholder="Personality, routine, who they get on with, why they need a new home…"></textarea></label><label>City<input name="city" required minlength="2" maxlength="100" placeholder="e.g. Colombo"></label><label>Adoption details (optional)<textarea name="adoptionDetails" maxlength="3000" rows="2" placeholder="Vaccinated, neutered, home visit wanted…"></textarea></label><button class="button button-dark" type="submit">Submit for review <span>↗</span></button><p class="modal-status" id="adopt-status" role="status" aria-live="polite"></p></form>`);
+    modal(`<div class="eyebrow">A NEW CHAPTER <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Find ${escapeText(pet.name)} a loving home</h2><p>Our team reviews every listing before it goes live. Interested people will message you here and by email.</p><form class="modal-form" id="adoption-post-form"><label>Title<input name="title" required minlength="5" maxlength="120" value="${escapeText(pet.name)} is looking for a family"></label><label>${escapeText(pet.name)}'s story<textarea name="story" required minlength="30" maxlength="6000" rows="5" placeholder="Personality, routine, who they get on with, why they need a new home…"></textarea></label><label>City<input name="city" required minlength="2" maxlength="100" placeholder="e.g. Colombo"></label><label>Adoption details (optional)<textarea name="adoptionDetails" maxlength="3000" rows="2" placeholder="Vaccinated, neutered, home visit wanted…"></textarea></label><button class="button button-dark" type="submit">Submit for review <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="adopt-status" role="status" aria-live="polite"></p></form>`);
     $('#adoption-post-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const f = Object.fromEntries(new FormData(e.currentTarget));
@@ -515,8 +573,247 @@
   }
 
   // ---------- admin: review listings, write articles (requirements 3, 5) ----------
+  // ---------- admin: care centers, opening hours, closures, holidays ----------
+  const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+  const DAY_NAME = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
+  const pad2 = (t) => { const [h, m] = String(t).split(':'); return `${h.padStart(2, '0')}:${m}`; };
+  function parseDayForForm(text) {
+    const t = String(text || '').trim();
+    if (!t) return {};
+    if (/^closed$/i.test(t)) return { closed: true };
+    if (/24\s*(h|hours|hrs)|open 24/i.test(t)) return { h24: true };
+    const ranges = [...t.matchAll(/(\d{1,2}:\d{2})\s*(?:-|–|—|to)\s*(\d{1,2}:\d{2})/g)].map((m) => [pad2(m[1]), pad2(m[2])]);
+    return { ranges, overnight: ranges.some(([a, b]) => b < a) };
+  }
+  function dayRowHtml(d, text) {
+    const v = parseDayForForm(text), r = v.ranges || [];
+    const time = (n, part, val) => `<input type="time" data-${part}="${n}" value="${val || ''}" aria-label="${DAY_NAME[d]} ${part === 'from' ? 'opens' : 'closes'}${n === '2' ? ' (second shift)' : ''}">`;
+    return `<div class="day-row" data-day="${d}"><strong>${DAY_NAME[d]}</strong><label class="inline-check"><input type="checkbox" data-closed${v.closed ? ' checked' : ''}> Closed</label><label class="inline-check"><input type="checkbox" data-h24${v.h24 ? ' checked' : ''}> Open 24 hours</label><span class="times">${time('1', 'from', r[0]?.[0])} to ${time('1', 'to', r[0]?.[1])}<span class="shift2">and ${time('2', 'from', r[1]?.[0])} to ${time('2', 'to', r[1]?.[1])}</span></span><label class="inline-check"><input type="checkbox" data-overnight${v.overnight ? ' checked' : ''}> Closes after midnight</label></div>`;
+  }
+  function syncDayRow(row) {
+    const off = $('[data-closed]', row).checked || $('[data-h24]', row).checked;
+    $$('input[type="time"], [data-overnight]', row).forEach((el) => { el.disabled = off; });
+  }
+  function readDayRow(row) {
+    const name = DAY_NAME[row.dataset.day];
+    if ($('[data-closed]', row).checked) return 'Closed';
+    if ($('[data-h24]', row).checked) return 'Open 24 hours';
+    const over = $('[data-overnight]', row).checked, out = [];
+    for (const n of ['1', '2']) {
+      const from = $(`[data-from="${n}"]`, row).value, to = $(`[data-to="${n}"]`, row).value;
+      if (!from && !to) continue;
+      if (!from || !to) throw new Error(`${name}: fill in both the opening and the closing time.`);
+      if (from === to) throw new Error(`${name}: opening and closing time are the same.`);
+      if (to < from && !(over && n === '1')) throw new Error(`${name}: closing time must be after opening time. Tick "Closes after midnight" if it really closes after midnight.`);
+      out.push(`${from}-${to}`);
+    }
+    return out.join(', ');
+  }
+  function copyDayRow(from, to) {
+    for (const sel of ['[data-closed]', '[data-h24]', '[data-overnight]']) $(sel, to).checked = $(sel, from).checked;
+    for (const n of ['1', '2']) { $(`[data-from="${n}"]`, to).value = $(`[data-from="${n}"]`, from).value; $(`[data-to="${n}"]`, to).value = $(`[data-to="${n}"]`, from).value; }
+    syncDayRow(to);
+  }
+  const TYPES = { VETERINARY: 'Veterinary', EMERGENCY_HOSPITAL: 'Emergency hospital', GROOMING: 'Grooming', BOARDING: 'Boarding', TRAINING: 'Training', OTHER: 'Other' };
+  function careFormHtml(c) {
+    const v = c || {}, h = v.openingHours || {};
+    return `<form class="modal-form" id="care-form"><h4>${c ? `Edit: ${escapeText(c.name)}` : 'Add a care center'}</h4>${c ? '' : '<p class="modal-note">Tip: in Google Maps right-click the place and click the numbers at the top to copy latitude, longitude. Only add clinics you have checked yourself.</p>'}<label>Name<input name="name" required minlength="2" maxlength="150" value="${escapeText(v.name || '')}"></label><label>Type<select name="type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}"${v.type === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>Address<input name="address" required minlength="5" maxlength="250" value="${escapeText(v.address || '')}"></label><label>City<input name="city" required minlength="2" maxlength="100" placeholder="e.g. Kurunegala" value="${escapeText(v.city || '')}"></label><label>Phone<input name="phone" type="tel" maxlength="40" value="${escapeText(v.phone || '')}"></label><label>Services (comma separated)<input name="services" placeholder="Check-ups, Vaccinations" value="${escapeText((v.services || []).join(', '))}"></label><label>Latitude<input name="latitude" required type="number" step="any" min="-90" max="90" placeholder="7.4863" value="${v.latitude ?? ''}"></label><label>Longitude<input name="longitude" required type="number" step="any" min="-180" max="180" placeholder="80.3647" value="${v.longitude ?? ''}"></label><fieldset class="hours-editor"><legend>Opening hours (Sri Lanka time)</legend><p class="modal-note">For each day choose Closed, Open 24 hours, or set the times. Use the second pair for a split shift (for example a lunch break).</p>${DAY_KEYS.map((d) => dayRowHtml(d, h[d])).join('')}<div class="modal-actions"><button type="button" class="button" data-copy="weekdays">Copy Monday to Tue–Fri</button><button type="button" class="button" data-copy="all">Copy Monday to all days</button></div></fieldset><label class="inline-check"><input type="checkbox" name="closedOnPoya"${v.closedOnPoya ? ' checked' : ''}> Closed on Poya days</label><label class="inline-check"><input type="checkbox" name="closedOnPublicHolidays"${v.closedOnPublicHolidays ? ' checked' : ''}> Closed on public holidays</label>${c ? `<label class="inline-check"><input type="checkbox" name="isActive"${v.isActive ? ' checked' : ''}> Shown to the public</label>` : ''}<div class="modal-actions"><button class="button button-dark" type="submit">${c ? 'Save changes' : 'Add care center'}</button>${c ? '<button type="button" class="button" data-cancel-edit>Cancel</button>' : ''}</div><p class="modal-status" id="care-status" role="status" aria-live="polite"></p></form>`;
+  }
+  function closuresHtml(c) {
+    const list = c.closures.length ? c.closures.map((x) => `<li><span>${escapeText(x.startDate)}${x.endDate ? ` to ${escapeText(x.endDate)}` : ' until further notice'} · ${escapeText(x.reason)}${x.customHours ? ` · special hours ${escapeText(x.customHours)}` : ' · closed'}</span> <button type="button" class="text-link" data-closure-del="${escapeText(x.id)}">Delete</button></li>`).join('') : '<li>No closures.</li>';
+    return `<details class="closures"><summary>Closures and special days (${c.closures.length})</summary><ul>${list}</ul><form class="modal-form closure-form" data-provider="${escapeText(c.id)}"><label>First day<input type="date" name="startDate" required></label><label>Last day (empty = until further notice)<input type="date" name="endDate"></label><label>Reason (shown to the public)<input name="reason" required maxlength="160" placeholder="e.g. Closed for renovation"></label><fieldset><legend>Special hours on those days (leave empty = closed all day)</legend><span class="times"><input type="time" name="from" aria-label="Special opening time"> to <input type="time" name="to" aria-label="Special closing time"></span></fieldset><button class="button" type="submit">Add closure</button><p class="modal-status" role="status"></p></form></details>`;
+  }
+  async function careAdmin() {
+    const root = $('#care-admin'); if (!root) return;
+    let centers = [], editing = null;
+    const draw = () => {
+      const c = centers.find((x) => x.id === editing) || null;
+      root.innerHTML = `<div class="care-admin-list">${centers.map((x) => `<article class="inbox-item"><strong>${escapeText(x.name)}</strong><small> · ${escapeText(x.city)} · ${x.isActive ? 'shown' : 'hidden'}${x.closedOnPoya ? ' · closed on Poya' : ''}${x.closedOnPublicHolidays ? ' · closed on public holidays' : ''}</small><div class="modal-actions"><button type="button" class="button" data-edit="${escapeText(x.id)}">Edit</button></div>${closuresHtml(x)}</article>`).join('') || '<p>No care centers yet.</p>'}</div>${careFormHtml(c)}`;
+      $$('.day-row', root).forEach(syncDayRow);
+    };
+    const load = async () => { try { centers = (await api('/api/admin/providers')).data; draw(); } catch (e) { root.textContent = e.message; } };
+    root.addEventListener('change', (e) => { const row = e.target.closest('.day-row'); if (row) syncDayRow(row); });
+    root.addEventListener('click', async (e) => {
+      const t = e.target;
+      if (t.closest('[data-edit]')) { editing = t.closest('[data-edit]').dataset.edit; draw(); $('#care-form').scrollIntoView({ block: 'start' }); return; }
+      if (t.closest('[data-cancel-edit]')) { editing = null; draw(); return; }
+      const copy = t.closest('[data-copy]');
+      if (copy) { const rows = $$('.day-row', root), mon = rows[0]; rows.slice(1, copy.dataset.copy === 'all' ? 7 : 5).forEach((r) => copyDayRow(mon, r)); return; }
+      const del = t.closest('[data-closure-del]');
+      if (del) { try { await api(`/api/admin/closures/${encodeURIComponent(del.dataset.closureDel)}`, { method: 'DELETE' }); showToast('Closure deleted.'); await load(); } catch (err) { showToast(err.message); } }
+    });
+    root.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      if (form.matches('.closure-form')) {
+        const f = Object.fromEntries(new FormData(form)), st = $('.modal-status', form);
+        try {
+          if (f.from && !f.to || !f.from && f.to) throw new Error('Fill in both special times, or leave both empty.');
+          await api('/api/admin/closures', { method: 'POST', body: JSON.stringify({ providerId: form.dataset.provider, startDate: f.startDate, endDate: f.endDate || null, reason: f.reason, customHours: f.from ? `${f.from}-${f.to}` : undefined }) });
+          showToast('Closure added.'); await load();
+        } catch (err) { st.textContent = err.message; }
+        return;
+      }
+      if (!form.matches('#care-form')) return;
+      const st = $('#care-status'), fd = new FormData(form), f = Object.fromEntries(fd);
+      try {
+        const hours = {};
+        for (const row of $$('.day-row', form)) { const text = readDayRow(row); if (text) hours[row.dataset.day] = text; }
+        const body = { name: f.name, type: f.type, address: f.address, city: f.city, phone: f.phone || undefined, services: String(f.services || '').split(',').map((s) => s.trim()).filter(Boolean), latitude: Number(f.latitude), longitude: Number(f.longitude), hours, closedOnPoya: fd.has('closedOnPoya'), closedOnPublicHolidays: fd.has('closedOnPublicHolidays') };
+        if (editing) { body.isActive = fd.has('isActive'); await api(`/api/admin/providers/${encodeURIComponent(editing)}`, { method: 'PATCH', body: JSON.stringify(body) }); showToast('Care center saved.'); editing = null; }
+        else { await api('/api/admin/providers', { method: 'POST', body: JSON.stringify(body) }); showToast('Added. It now shows up in care search.'); }
+        await load();
+      } catch (err) { st.textContent = err.message; }
+    });
+    load();
+  }
+  async function holidayAdmin() {
+    const root = $('#holiday-admin'); if (!root) return;
+    const KIND = { POYA: 'Poya day', PUBLIC: 'Public holiday', OTHER: 'Other' };
+    const load = async () => {
+      try {
+        const { data, warnings } = await api('/api/admin/holidays');
+        root.innerHTML = `${warnings.map((w) => `<p class="modal-note" role="alert">${escapeText(w)}</p>`).join('')}<p class="modal-note">Enter dates from the official government holiday calendar. Dodoo never guesses them, because Poya and holiday dates change every year.</p><ul class="holiday-list">${data.map((h) => `<li><span>${escapeText(h.date)} · ${escapeText(KIND[h.kind] || h.kind)} · ${escapeText(h.name)}</span> <button type="button" class="text-link" data-holiday-del="${escapeText(h.id)}">Delete</button></li>`).join('') || '<li>No holidays entered yet.</li>'}</ul><form class="modal-form" id="holiday-form"><label>Date<input type="date" name="date" required></label><label>Name<input name="name" required maxlength="120" placeholder="e.g. Unduvap Full Moon Poya Day"></label><label>Type<select name="kind">${Object.entries(KIND).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label><button class="button" type="submit">Add holiday</button><p class="modal-status" id="holiday-status" role="status"></p></form>`;
+      } catch (e) { root.textContent = e.message; }
+    };
+    root.addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-holiday-del]'); if (!del) return;
+      try { await api(`/api/admin/holidays/${encodeURIComponent(del.dataset.holidayDel)}`, { method: 'DELETE' }); await load(); } catch (err) { showToast(err.message); }
+    });
+    root.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      try { await api('/api/admin/holidays', { method: 'POST', body: JSON.stringify(f) }); showToast('Holiday saved.'); await load(); } catch (err) { $('#holiday-status').textContent = err.message; }
+    });
+    load();
+  }
+
+  // ---------- admin: photo picker (uploads to /api/admin/media before saving) ----------
+  const ADMIN_SPECIES = [['DOG', 'Dogs'], ['CAT', 'Cats'], ['BIRD', 'Birds'], ['SMALL_ANIMAL', 'Small animals'], ['REPTILE', 'Reptiles'], ['OTHER', 'Other pets']];
+  const pickerHtml = (id, label, max) => `<div class="photo-picker" id="${id}" data-max="${max}"><span class="picker-label">${label}</span><div class="picker-thumbs"></div><label class="button picker-add"><input type="file" accept="image/jpeg,image/png,image/webp" hidden> Add a photo</label><p class="modal-status" role="status" aria-live="polite"></p></div>`;
+  function wirePicker(root, initial = []) {
+    const items = [...initial];
+    const thumbs = $('.picker-thumbs', root), status = $('.modal-status', root), input = $('input[type="file"]', root), add = $('.picker-add', root);
+    const draw = () => {
+      thumbs.innerHTML = items.map((it, i) => `<span class="thumb"><img src="${escapeText(it.url)}" alt="Photo ${i + 1} preview"><button type="button" data-rm="${i}" aria-label="Remove photo ${i + 1}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></span>`).join('');
+      add.hidden = items.length >= +root.dataset.max;
+    };
+    input.addEventListener('change', async () => {
+      const file = input.files[0]; input.value = '';
+      if (!file) return;
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { status.textContent = 'Use a JPG, PNG or WebP photo.'; return; }
+      if (file.size > 5242880) { status.textContent = 'That photo is over 5 MB. Please choose a smaller one.'; return; }
+      status.textContent = 'Uploading…';
+      try {
+        const fd = new FormData(); fd.append('file', file);
+        const res = await fetch('/api/admin/media', { method: 'POST', body: fd });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json.error || 'The upload failed. Please try again.');
+        items.push(json.data); status.textContent = ''; draw();
+      } catch (error) { status.textContent = error.message; }
+    });
+    thumbs.addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { items.splice(+b.dataset.rm, 1); draw(); } });
+    draw();
+    return { items, clear() { items.length = 0; draw(); } };
+  }
+
+  // ---------- admin: shop products (list, edit, publish / unpublish, delete) ----------
+  async function productAdmin() {
+    const root = $('#product-admin'); if (!root) return;
+    let products = [], editing = null, picker = null;
+    const CATEGORIES = ['Food', 'Walking', 'Home', 'Toys', 'Health', 'Grooming', 'Other'];
+    const listHtml = () => products.map((p) => `<article class="inbox-item" data-product-row="${escapeText(p.id)}"><strong>${escapeText(p.name)}</strong><small> · ${escapeText(p.category)} · ${escapeText(formatPrice(p.priceMinor, p.currency))} · stock ${p.stockQuantity} · ${p.isPublished ? 'in the shop' : 'hidden'}</small><div class="modal-actions"><button type="button" class="button" data-p-edit>Edit</button><button type="button" class="button" data-p-toggle>${p.isPublished ? 'Unpublish' : 'Publish'}</button><button type="button" class="button" data-p-delete>Delete</button></div></article>`).join('') || '<p>No products yet.</p>';
+    const formHtml = (p) => {
+      const v = p || {}, cats = CATEGORIES.includes(v.category) || !v.category ? CATEGORIES : [v.category, ...CATEGORIES];
+      return `<form class="modal-form" id="product-form"><h4>${p ? `Edit: ${escapeText(p.name)}` : 'Add a product'}</h4><label>Name<input name="name" required minlength="3" maxlength="160" value="${escapeText(v.name || '')}"></label><label>Short description<textarea name="description" required minlength="10" maxlength="2000" rows="2">${escapeText(v.description || '')}</textarea></label><label>Category<select name="category">${cats.map((c) => `<option${c === v.category ? ' selected' : ''}>${escapeText(c)}</option>`).join('')}</select></label><label>Price (LKR)<input name="priceLkr" type="number" min="1" step="0.01" required value="${p ? (p.priceMinor / 100).toFixed(2) : ''}"></label><label>Stock quantity<input name="stockQuantity" type="number" min="0" step="1" required value="${p ? p.stockQuantity : 10}"></label>${pickerHtml('product-photos', 'Photos (up to 5, JPG / PNG / WebP, max 5 MB each)', 5)}<fieldset class="choice-grid"><legend>Suitable for</legend>${ADMIN_SPECIES.map(([k, n]) => `<label><input type="checkbox" name="suitable" value="${k}"${(v.suitableFor || []).includes(k) ? ' checked' : ''}> ${n}</label>`).join('')}</fieldset><label class="inline-check"><input type="checkbox" name="publish"${!p || p.isPublished ? ' checked' : ''}> Show in the shop</label><div class="modal-actions"><button class="button button-dark" type="submit">${p ? 'Save changes' : 'Add product'}</button>${p ? '<button type="button" class="button" data-p-cancel>Cancel</button>' : ''}</div><p class="modal-status" id="product-status" role="status" aria-live="polite"></p></form>`;
+    };
+    const draw = () => {
+      const p = products.find((x) => x.id === editing) || null;
+      root.innerHTML = `<div class="product-admin-list">${listHtml()}</div>${formHtml(p)}`;
+      picker = wirePicker($('#product-photos', root), p ? p.imageKeys.map((k, i) => ({ key: k, url: p.imageUrls[i] || k })) : []);
+    };
+    const load = async () => { try { products = (await api('/api/admin/products')).data; draw(); } catch (e) { root.textContent = e.message; } };
+    root.addEventListener('click', async (e) => {
+      const row = e.target.closest('[data-product-row]'), id = row?.dataset.productRow, p = products.find((x) => x.id === id);
+      if (e.target.closest('[data-p-edit]') && p) { editing = id; draw(); $('#product-form', root).scrollIntoView({ block: 'start' }); return; }
+      if (e.target.closest('[data-p-cancel]')) { editing = null; draw(); return; }
+      if (e.target.closest('[data-p-toggle]') && p) {
+        try { await api(`/api/admin/products/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ publish: !p.isPublished }) }); showToast(p.isPublished ? 'Product hidden from the shop.' : 'Product is back in the shop.'); await load(); } catch (err) { showToast(err.message); }
+        return;
+      }
+      if (e.target.closest('[data-p-delete]') && p) {
+        if (!window.confirm(`Delete “${p.name}”? If customers have already ordered it, it is only hidden so their order history keeps working.`)) return;
+        try { const { data } = await api(`/api/admin/products/${encodeURIComponent(id)}`, { method: 'DELETE' }); showToast(data.deleted ? 'Product deleted.' : 'It has orders, so it was hidden instead of deleted.'); if (editing === id) editing = null; await load(); } catch (err) { showToast(err.message); }
+      }
+    });
+    root.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target, fd = new FormData(form), f = Object.fromEntries(fd), st = $('#product-status', root);
+      const body = { name: f.name, description: f.description, category: f.category, priceLkr: Number(f.priceLkr), stockQuantity: Number(f.stockQuantity), images: picker.items.map((i) => i.key), suitableFor: fd.getAll('suitable'), publish: fd.has('publish') };
+      try {
+        if (editing) await api(`/api/admin/products/${encodeURIComponent(editing)}`, { method: 'PATCH', body: JSON.stringify(body) });
+        else await api('/api/admin/products', { method: 'POST', body: JSON.stringify(body) });
+        showToast(editing ? 'Product saved.' : 'Product added. Reload the home page to see it in the shop.'); editing = null; await load();
+      } catch (err) { st.textContent = err.message; }
+    });
+    load();
+  }
+
+  // ---------- admin: orders ----------
+  async function orderAdmin() {
+    const root = $('#order-admin'); if (!root) return;
+    const NEXT = { PENDING: ['CANCELLED'], PAID: ['PROCESSING', 'CANCELLED', 'REFUNDED'], PROCESSING: ['SHIPPED', 'CANCELLED', 'REFUNDED'], SHIPPED: ['DELIVERED', 'REFUNDED'], DELIVERED: ['REFUNDED'], CANCELLED: [], REFUNDED: [] };
+    const LABEL = { PROCESSING: 'Start processing', SHIPPED: 'Mark as shipped', DELIVERED: 'Mark as delivered', CANCELLED: 'Cancel order', REFUNDED: 'Mark as refunded' };
+    let orders = [], filter = '';
+    const money = (o, m) => escapeText(formatPrice(m, o.currency));
+    const card = (o) => {
+      const a = o.shippingAddress || {};
+      const moves = (NEXT[o.status] || []).concat(o.status === 'CANCELLED' && o.providerReference ? ['REFUNDED'] : []);
+      return `<article class="inbox-item" data-order-row="${escapeText(o.id)}"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong> <span class="status-pill status-${escapeText(o.status.toLowerCase())}">${escapeText(o.status.toLowerCase())}</span><small> · ${escapeText(new Date(o.createdAt).toLocaleString())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><p><strong>${escapeText([a.firstName, a.lastName].filter(Boolean).join(' '))}</strong> · <a href="tel:${escapeText(a.phone || '')}">${escapeText(a.phone || '')}</a> · ${escapeText(o.user.email)}<br>${escapeText(a.address || '')}, ${escapeText(a.city || '')}${a.postalCode ? ` ${escapeText(a.postalCode)}` : ''} · ${escapeText(a.district || '')}</p><p>Items ${money(o, o.subtotalMinor)} + delivery ${money(o, o.shippingMinor)} = <strong>${money(o, o.totalMinor)}</strong>${o.trackingNumber ? `<br>Shipped with ${escapeText(o.carrier || '')}, tracking ${escapeText(o.trackingNumber)}` : ''}</p>${moves.length ? `<div class="modal-actions">${moves.map((m) => `<button type="button" class="button${m === 'CANCELLED' || m === 'REFUNDED' ? '' : ' button-dark'}" data-o-move="${m}">${LABEL[m]}</button>`).join('')}</div><div class="o-ship" hidden><label>Courier<input name="carrier" maxlength="60" placeholder="e.g. Pronto, Domex"></label><label>Tracking number<input name="trackingNumber" maxlength="60"></label><button type="button" class="button button-dark" data-o-ship-confirm>Confirm shipped</button></div>` : ''}<p class="modal-status" role="status"></p></article>`;
+    };
+    const draw = () => {
+      root.innerHTML = `<label>Show<select id="order-filter"><option value="">All orders</option>${['PENDING', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'].map((s) => `<option value="${s}"${s === filter ? ' selected' : ''}>${s.toLowerCase()}</option>`).join('')}</select></label><div class="inbox-list">${orders.map(card).join('') || '<p>No orders here.</p>'}</div>`;
+    };
+    const load = async () => { try { orders = (await api(`/api/admin/orders${filter ? `?status=${filter}` : ''}`)).data; draw(); } catch (e) { root.textContent = e.message; } };
+    const move = async (row, status, extra = {}) => {
+      const st = $('.modal-status', row);
+      try { await api(`/api/admin/orders/${encodeURIComponent(row.dataset.orderRow)}`, { method: 'PATCH', body: JSON.stringify({ status, ...extra }) }); showToast(`Order is now ${status.toLowerCase()}.`); await load(); }
+      catch (err) { st.textContent = err.message; }
+    };
+    root.addEventListener('change', (e) => { if (e.target.id === 'order-filter') { filter = e.target.value; load(); } });
+    root.addEventListener('click', (e) => {
+      const row = e.target.closest('[data-order-row]'); if (!row) return;
+      const mv = e.target.closest('[data-o-move]');
+      if (mv) {
+        if (mv.dataset.oMove === 'SHIPPED') { $('.o-ship', row).hidden = false; $('.o-ship input', row).focus(); return; }
+        if (mv.dataset.oMove === 'REFUNDED' && !window.confirm('Only mark an order as refunded after you have refunded the money in the PayHere dashboard. Continue?')) return;
+        if (mv.dataset.oMove === 'CANCELLED' && !window.confirm('Cancel this order? The items go back into stock. If the customer already paid, refund them in the PayHere dashboard too.')) return;
+        move(row, mv.dataset.oMove);
+      }
+      if (e.target.closest('[data-o-ship-confirm]')) move(row, 'SHIPPED', { carrier: $('[name="carrier"]', row).value.trim(), trackingNumber: $('[name="trackingNumber"]', row).value.trim() });
+    });
+    load();
+  }
+
+  // ---------- admin: delivery fees per district ----------
+  async function deliveryAdmin() {
+    const root = $('#delivery-admin'); if (!root) return;
+    try {
+      const { data, defaultFeeMinor } = await api('/api/admin/delivery');
+      root.innerHTML = `<p class="modal-note">Fee in rupees for each district. Leave the fee empty to use the default (${escapeText(formatPrice(defaultFeeMinor, 'LKR'))}). Untick “We deliver here” to stop orders to that district.</p><div class="delivery-grid">${data.map((r) => `<form class="delivery-row" data-district="${escapeText(r.district)}"><strong>${escapeText(r.district)}</strong><label class="sr-only" for="fee-${escapeText(r.district)}">Delivery fee for ${escapeText(r.district)} (LKR)</label><input id="fee-${escapeText(r.district)}" name="fee" type="number" min="0" step="0.01" placeholder="${(defaultFeeMinor / 100).toFixed(2)}" value="${r.feeMinor == null ? '' : (r.feeMinor / 100).toFixed(2)}"><label class="inline-check"><input type="checkbox" name="active"${r.active ? ' checked' : ''}> We deliver here</label><button class="button" type="submit">Save</button><span class="modal-status" role="status"></span></form>`).join('')}</div>`;
+      root.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = e.target, st = $('.modal-status', form), fee = form.elements.fee.value;
+        try {
+          await api('/api/admin/delivery', { method: 'PATCH', body: JSON.stringify({ district: form.dataset.district, feeLkr: fee === '' ? null : Number(fee), active: form.elements.active.checked }) });
+          st.textContent = 'Saved.';
+        } catch (err) { st.textContent = err.message; }
+      });
+    } catch (e) { root.textContent = e.message; }
+  }
+
   async function adminModal() {
-    modal(`<div class="eyebrow">ADMIN <span>✳</span></div><h2>Waiting for review</h2><div class="inbox-list" id="review-list">Loading…</div><h3>Messages from visitors</h3><div class="inbox-list" id="message-list">Loading…</div><h3>Add a care center</h3><p class="modal-note">Tip: in Google Maps right-click the place → click the numbers at the top to copy latitude, longitude. Only add clinics you have checked yourself.</p><form class="modal-form" id="provider-form"><label>Name<input name="name" required minlength="2" maxlength="150"></label><label>Type<select name="type"><option value="VETERINARY">Veterinary</option><option value="EMERGENCY_HOSPITAL">Emergency hospital</option><option value="GROOMING">Grooming</option><option value="BOARDING">Boarding</option><option value="TRAINING">Training</option><option value="OTHER">Other</option></select></label><label>Address<input name="address" required minlength="5" maxlength="250"></label><label>City<input name="city" required minlength="2" maxlength="100" placeholder="e.g. Kurunegala"></label><label>Phone<input name="phone" type="tel" maxlength="40"></label><label>Services (comma separated)<input name="services" placeholder="Check-ups, Vaccinations"></label><label>Latitude<input name="latitude" required type="number" step="any" min="-90" max="90" placeholder="7.4863"></label><label>Longitude<input name="longitude" required type="number" step="any" min="-180" max="180" placeholder="80.3647"></label><fieldset><legend>Opening hours (24-hour, e.g. 08:00-20:00, or Closed, or Open 24 hours)</legend>${['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => `<label>${d}<input name="hours_${d}" maxlength="60" placeholder="08:00-20:00"></label>`).join('')}</fieldset><button class="button button-dark" type="submit">Add care center</button><p class="modal-status" id="provider-status" role="status" aria-live="polite"></p></form><h3>Add a shop product</h3><form class="modal-form" id="product-form"><label>Name<input name="name" required minlength="3" maxlength="160"></label><label>Short description<textarea name="description" required minlength="10" maxlength="2000" rows="2"></textarea></label><label>Category<select name="category"><option>Food</option><option>Walking</option><option>Home</option><option>Toys</option><option>Health</option><option>Grooming</option><option>Other</option></select></label><label>Price (LKR)<input name="priceLkr" type="number" min="1" step="0.01" required></label><label>Stock quantity<input name="stockQuantity" type="number" min="0" step="1" value="10" required></label><label>Image URL (images.unsplash.com)<input name="imageUrl" type="url" placeholder="https://images.unsplash.com/photo-…"></label><fieldset class="choice-grid"><legend>Suitable for</legend>${[['DOG', 'Dogs'], ['CAT', 'Cats'], ['BIRD', 'Birds'], ['SMALL_ANIMAL', 'Small animals']].map(([v, l]) => `<label><input type="checkbox" name="suitable" value="${v}"> ${l}</label>`).join('')}</fieldset><label class="check-row"><input type="checkbox" name="publish" checked> Show in the shop right away</label><button class="button button-dark" type="submit">Add product</button><p class="modal-status" id="product-status" role="status" aria-live="polite"></p></form><h3>Write an article</h3><form class="modal-form" id="article-form"><label>Title<input name="title" required minlength="5" maxlength="180"></label><label>Category<input name="category" required maxlength="80" placeholder="e.g. DISEASES"></label><label>Summary<input name="summary" required minlength="10" maxlength="400"></label><label>Body<textarea name="body" required minlength="50" rows="8"></textarea></label><label>Body formatting: blank line = new paragraph, "## " = heading, "- " = bullet, **bold**, ![caption](https://images.unsplash.com/…) = image</label><label>Cover image URL (images.unsplash.com)<input name="coverImageUrl" type="url" placeholder="https://images.unsplash.com/photo-…"></label><label>Cover image description (for screen readers)<input name="coverImageAlt" maxlength="200" placeholder="e.g. A beagle resting on a blanket"></label><label>Reviewed by (vet name)<input name="reviewerName" maxlength="120"></label><label><input type="checkbox" name="publish"> Publish now</label><button class="button button-dark" type="submit">Save article</button><p class="modal-status" id="article-status" role="status" aria-live="polite"></p></form>`);
+    modal(`<div class="eyebrow">ADMIN <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Waiting for review</h2><div class="inbox-list" id="review-list">Loading…</div><h3>Messages from visitors</h3><div class="inbox-list" id="message-list">Loading…</div><h3>Care centers</h3><div id="care-admin">Loading…</div><h3>Holidays (Poya days and public holidays)</h3><div id="holiday-admin">Loading…</div><h3>Shop products</h3><div id="product-admin">Loading…</div><h3>Orders</h3><div id="order-admin">Loading…</div><h3>Delivery fees</h3><div id="delivery-admin">Loading…</div><h3>Write an article</h3><form class="modal-form" id="article-form"><label>Title<input name="title" required minlength="5" maxlength="180"></label><label>Category<input name="category" required maxlength="80" placeholder="e.g. DISEASES"></label><label>Summary<input name="summary" required minlength="10" maxlength="400"></label><label>Body<textarea name="body" required minlength="50" rows="8"></textarea></label><label>Body formatting: blank line = new paragraph, "## " = heading, "- " = bullet, **bold**, ![caption](https://images.unsplash.com/…) = image</label>${pickerHtml('cover-photo', 'Cover photo (JPG / PNG / WebP, max 5 MB)', 1)}<label>Cover image description (for screen readers)<input name="coverImageAlt" maxlength="200" placeholder="e.g. A beagle resting on a blanket"></label><label>Reviewed by (vet name)<input name="reviewerName" maxlength="120"></label><label><input type="checkbox" name="publish"> Publish now</label><button class="button button-dark" type="submit">Save article</button><p class="modal-status" id="article-status" role="status" aria-live="polite"></p></form>`);
     const list = $('#review-list');
     const loadQueue = async () => { try {
       const { data } = await api('/api/admin/listings');
@@ -537,37 +834,26 @@
       try { await api(`/api/admin/listings/${encodeURIComponent(b.dataset.review)}`, { method: 'POST', body: JSON.stringify({ decision: b.dataset.decision }) }); showToast(b.dataset.decision === 'approve' ? 'Listing published.' : 'Listing rejected.'); b.closest('.inbox-item').remove(); }
       catch (error) { showToast(error.message); }
     });
-    $('#provider-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const form = e.currentTarget; const f = Object.fromEntries(new FormData(form));
-      const hours = {};
-      for (const d of ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) if (f[`hours_${d}`]) hours[d] = f[`hours_${d}`];
-      try {
-        await api('/api/admin/providers', { method: 'POST', body: JSON.stringify({ name: f.name, type: f.type, address: f.address, city: f.city, phone: f.phone || undefined, services: String(f.services || '').split(',').map((s) => s.trim()).filter(Boolean), latitude: Number(f.latitude), longitude: Number(f.longitude), hours }) });
-        $('#provider-status').textContent = 'Added. It now shows up in care search.'; form.reset();
-      } catch (error) { $('#provider-status').textContent = error.message; }
-    });
-    $('#product-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const form = e.currentTarget, fd = new FormData(form), f = Object.fromEntries(fd);
-      const body = { name: f.name, description: f.description, category: f.category, priceLkr: Number(f.priceLkr), stockQuantity: Number(f.stockQuantity), imageUrl: f.imageUrl || undefined, suitableFor: fd.getAll('suitable'), publish: f.publish === 'on' };
-      try { await api('/api/admin/products', { method: 'POST', body: JSON.stringify(body) }); $('#product-status').textContent = 'Added. Reload the home page to see it in the shop.'; form.reset(); }
-      catch (error) { $('#product-status').textContent = error.message; }
-    });
+    const coverPicker = wirePicker($('#cover-photo'));
     $('#article-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const form = e.currentTarget; const f = Object.fromEntries(new FormData(form));
-      try { const { data } = await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ title: f.title, category: f.category, summary: f.summary, body: f.body, reviewerName: f.reviewerName || undefined, coverImageUrl: f.coverImageUrl || undefined, coverImageAlt: f.coverImageAlt || undefined, publish: f.publish === 'on' }) }); $('#article-status').innerHTML = data.status === 'PUBLISHED' ? `Published: <a href="/articles/${encodeURIComponent(data.slug)}">view article</a>` : 'Saved as draft.'; form.reset(); }
+      try { const { data } = await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ title: f.title, category: f.category, summary: f.summary, body: f.body, reviewerName: f.reviewerName || undefined, coverImageUrl: coverPicker.items[0]?.key, coverImageAlt: f.coverImageAlt || undefined, publish: f.publish === 'on' }) }); $('#article-status').innerHTML = data.status === 'PUBLISHED' ? `Published: <a href="/articles/${encodeURIComponent(data.slug)}">view article</a>` : 'Saved as draft.'; form.reset(); coverPicker.clear(); }
       catch (error) { $('#article-status').textContent = error.message; }
     });
     loadQueue();
     loadMessages();
+    careAdmin();
+    holidayAdmin();
+    productAdmin();
+    orderAdmin();
+    deliveryAdmin();
   }
 
   // ---------- contact / support ----------
   function contactModal(topic) {
     const topics = ['Question', 'Problem with the site', 'Order or payment', 'Adoption', 'Care centers', 'Other'];
-    modal(`<div class="eyebrow">WE'RE HERE <span>✳</span></div><h2>Contact Dodoo</h2><p class="modal-note">Tell us what you need. We read every message. For an urgent medical problem, call a veterinarian straight away.</p><form class="modal-form" id="contact-form"><label>Your name<input name="name" required minlength="2" maxlength="100" autocomplete="name" data-autofocus value="${escapeText(currentAccount?.name || '')}"></label><label>Email<input name="email" type="email" required maxlength="254" autocomplete="email" value="${escapeText(currentAccount?.email || '')}"></label><label>Topic<select name="topic">${topics.map((t) => `<option${t === topic ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Message<textarea name="message" required minlength="10" maxlength="3000" rows="5"></textarea></label><button class="button button-dark" type="submit">Send message ↗</button><p class="modal-note" id="contact-status" role="status"></p></form>`);
+    modal(`<div class="eyebrow">WE'RE HERE <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Contact Dodoo</h2><p class="modal-note">Tell us what you need. We read every message. For an urgent medical problem, call a veterinarian straight away.</p><form class="modal-form" id="contact-form"><label>Your name<input name="name" required minlength="2" maxlength="100" autocomplete="name" data-autofocus value="${escapeText(currentAccount?.name || '')}"></label><label>Email<input name="email" type="email" required maxlength="254" autocomplete="email" value="${escapeText(currentAccount?.email || '')}"></label><label>Topic<select name="topic">${topics.map((t) => `<option${t === topic ? ' selected' : ''}>${t}</option>`).join('')}</select></label><label>Message<textarea name="message" required minlength="10" maxlength="3000" rows="5"></textarea></label><button class="button button-dark" type="submit">Send message <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button><p class="modal-note" id="contact-status" role="status"></p></form>`);
     $('#contact-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const form = e.currentTarget, status = $('#contact-status'), f = Object.fromEntries(new FormData(form));
@@ -585,7 +871,7 @@
   function onboardingModal() {
     const prefs = readJson(PREF_KEY, {}) || {};
     const has = (list, v) => (list || []).includes(v);
-    modal(`<div class="eyebrow">WELCOME TO DODOO <span>✳</span></div><h2>Let’s make Dodoo yours</h2><p>Three quick questions so we can show you the right things. Your answers stay on this device.</p><form class="modal-form" id="prefs-form"><fieldset class="choice-grid"><legend>Which pets do you love?</legend>${[['DOG', 'Dogs'], ['CAT', 'Cats'], ['BIRD', 'Birds'], ['SMALL_ANIMAL', 'Small animals']].map(([v, l]) => `<label><input type="checkbox" name="species" value="${v}" ${has(prefs.species, v) ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset><label>Your city<input name="city" maxlength="100" value="${escapeText(prefs.city || '')}" placeholder="e.g. Colombo"></label><fieldset class="choice-grid"><legend>What brings you here?</legend>${[['adopt', 'Adopting a pet'], ['care', 'Finding a vet or groomer'], ['health', 'Pet health advice'], ['shop', 'Food & supplies']].map(([v, l]) => `<label><input type="checkbox" name="interests" value="${v}" ${has(prefs.interests, v) ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset><div class="modal-actions"><button class="button button-dark" type="submit">Show me my Dodoo <span>↗</span></button><button class="button" type="button" id="prefs-skip">Skip</button></div></form>`);
+    modal(`<div class="eyebrow">WELCOME TO DODOO <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Let’s make Dodoo yours</h2><p>Three quick questions so we can show you the right things. Your answers stay on this device.</p><form class="modal-form" id="prefs-form"><fieldset class="choice-grid"><legend>Which pets do you love?</legend>${[['DOG', 'Dogs'], ['CAT', 'Cats'], ['BIRD', 'Birds'], ['SMALL_ANIMAL', 'Small animals']].map(([v, l]) => `<label><input type="checkbox" name="species" value="${v}" ${has(prefs.species, v) ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset><label>Your city<input name="city" maxlength="100" value="${escapeText(prefs.city || '')}" placeholder="e.g. Colombo"></label><fieldset class="choice-grid"><legend>What brings you here?</legend>${[['adopt', 'Adopting a pet'], ['care', 'Finding a vet or groomer'], ['health', 'Pet health advice'], ['shop', 'Food & supplies']].map(([v, l]) => `<label><input type="checkbox" name="interests" value="${v}" ${has(prefs.interests, v) ? 'checked' : ''}> ${l}</label>`).join('')}</fieldset><div class="modal-actions"><button class="button button-dark" type="submit">Show me my Dodoo <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button class="button" type="button" id="prefs-skip">Skip</button></div></form>`);
     $('#prefs-skip').addEventListener('click', () => { localStorage.setItem(PREF_KEY, JSON.stringify({ skipped: true })); closeModal(); loadFeed(); });
     $('#prefs-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -616,7 +902,7 @@
     // First-time visitors see a small, skippable card (not a popup) inviting them to personalise.
     if (!prefs && !currentAccount) {
       const section = feedSection();
-      section.innerHTML = `<div class="personalise-card"><div><div class="eyebrow">NEW HERE? <span>✳</span></div><h2 id="for-you-title">Make Dodoo <em>yours</em></h2><p>Tell us which pets you love and where you live — we’ll show the right pets, vets and reads first. Takes 10 seconds.</p></div><div class="modal-actions"><button type="button" class="button button-dark" id="personalise-yes">Personalise <span>↗</span></button><button type="button" class="button" id="personalise-no">No thanks</button></div></div>`;
+      section.innerHTML = `<div class="personalise-card"><div><div class="eyebrow">NEW HERE? <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2 id="for-you-title">Make Dodoo <em>yours</em></h2><p>Tell us which pets you love and where you live — we’ll show the right pets, vets and reads first. Takes 10 seconds.</p></div><div class="modal-actions"><button type="button" class="button button-dark" id="personalise-yes">Personalise <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button type="button" class="button" id="personalise-no">No thanks</button></div></div>`;
       $('#personalise-yes').addEventListener('click', onboardingModal);
       $('#personalise-no').addEventListener('click', () => { localStorage.setItem(PREF_KEY, JSON.stringify({ skipped: true })); loadFeed(); });
       return;
@@ -627,8 +913,8 @@
     if (prefs?.interests?.length) params.set('interests', prefs.interests.join(','));
     let feed;
     try { feed = (await api(`/api/feed?${params}`)).data; } catch { return; }
-    const imgOk = (u) => typeof u === 'string' && /^https:\/\/images\.unsplash\.com\//.test(u);
-    const small = (u) => u.replace(/([?&])w=\d+/, '$1w=600');
+    const imgOk = (u) => typeof u === 'string' && /^(https:\/\/|\/(media|samples)\/)/.test(u);
+    const small = (u) => (/images\.unsplash\.com/.test(u) ? u.replace(/([?&])w=\d+/, '$1w=600') : u);
     const attr = (v) => escapeText(v).replace(/"/g, '&quot;');
     const feedCard = ({ href, img, alt, tag, tone, title, sub, icon }) => `<a class="feed-card" href="${attr(href)}">${imgOk(img) ? `<img src="${attr(small(img))}" alt="${attr(alt || '')}" loading="lazy">` : `<span class="feed-card-ph" aria-hidden="true">${icon}</span>`}<span class="feed-tag feed-tag-${tone}">${tag}</span><strong>${escapeText(title)}</strong><small>${escapeText(sub)}</small></a>`;
     const cards = [
@@ -638,7 +924,7 @@
       ...feed.products.map((p) => feedCard({ href: '#shop', img: p.imageKeys?.[0], alt: p.name, tag: 'SHOP', tone: 'shop', title: p.name, sub: formatPrice(p.priceMinor, p.currency), icon: '🛍️' }))
     ];
     const section = feedSection();
-    section.innerHTML = cards.length ? `<div class="section-heading"><div><div class="eyebrow">PICKED FOR YOU <span>✳</span></div><h2 id="for-you-title">For <em>you</em></h2><p class="sample-note">Based on ${escapeText(feed.basedOn)}${feed.city ? ` · ${escapeText(feed.city)}` : ''}</p></div><button type="button" class="text-link" id="edit-prefs">Change my interests <span>↗</span></button></div><div class="feed-grid">${cards.join('')}</div>` : '';
+    section.innerHTML = cards.length ? `<div class="section-heading"><div><div class="eyebrow">PICKED FOR YOU <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2 id="for-you-title">For <em>you</em></h2><p class="sample-note">Based on ${escapeText(feed.basedOn)}${feed.city ? ` · ${escapeText(feed.city)}` : ''}</p></div><button type="button" class="text-link" id="edit-prefs">Change my interests <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button></div><div class="feed-grid">${cards.join('')}</div>` : '';
     $('#edit-prefs')?.addEventListener('click', onboardingModal);
   }
 
@@ -652,7 +938,7 @@
     [/my pet|profile|add pet|account/, '#pets']
   ];
   function searchModal() {
-    modal(`<div class="eyebrow">FIND YOUR DODOO <span>✳</span></div><h2>What are you looking for?</h2><form class="modal-form" id="site-search"><label>Search pets, care, articles or shop<input name="q" data-autofocus placeholder="Try “adoption” or “vet”"></label><button class="button button-dark" type="submit">Search <span>↗</span></button><p class="modal-status" id="search-status" role="status" aria-live="polite"></p></form>`);
+    modal(`<div class="eyebrow">FIND YOUR DODOO <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>What are you looking for?</h2><form class="modal-form" id="site-search"><label>Search pets, care, articles or shop<input name="q" data-autofocus placeholder="Try “adoption” or “vet”"></label><button class="button button-dark" type="submit">Search <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="search-status" role="status" aria-live="polite"></p></form>`);
     $('#site-search').addEventListener('submit', (e) => {
       e.preventDefault();
       const q = $('input', e.currentTarget).value.toLowerCase().trim();
@@ -744,9 +1030,27 @@
   // Coming back from PayHere. The order is only marked paid when PayHere's server notification arrives.
   const orderParam = new URLSearchParams(location.search).get('order');
   if (orderParam === 'cancelled') showToast('Payment cancelled — your bag is still here.');
-  else if (orderParam && orderParam === localStorage.getItem('dodoo-pending-order')) {
+  let paymentToTrack = null;
+  if (orderParam && orderParam !== 'cancelled' && orderParam === localStorage.getItem('dodoo-pending-order')) {
     cart = []; localStorage.removeItem('dodoo-pending-order');
-    showToast('Thank you! We’ll confirm your order as soon as PayHere tells us the payment went through.');
+    paymentToTrack = orderParam;
+  }
+  // After PayHere: ask the server for up to 30 seconds whether the payment notification has arrived (Paid / Waiting / Failed).
+  function trackPayment(orderId) {
+    const text = { paid: ['Paid — thank you!', 'Your payment went through and your order is confirmed. We will email you the details.'], waiting: ['Waiting for PayHere…', 'Your payment is being confirmed. This usually takes a few seconds.'], failed: ['Payment did not go through', 'The order was cancelled and nothing was charged. Your bag is empty now, so please add your items again to retry.'], late: ['Still waiting', 'PayHere has not confirmed the payment yet. Check My orders in a minute. If you were charged, contact us and we will sort it out.'] };
+    const show = (key) => { modal(`<div class="eyebrow">YOUR PAYMENT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${text[key][0]}</h2><p id="payment-state" data-state="${key}">${text[key][1]}</p><button type="button" class="button button-dark" id="payment-ok">OK</button>`); $('#payment-ok').addEventListener('click', closeModal); };
+    const started = Date.now();
+    show('waiting');
+    const poll = async () => {
+      try {
+        const { data } = await api(`/api/orders/${encodeURIComponent(orderId)}`);
+        if (['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(data.status)) { show('paid'); return; }
+        if (['CANCELLED', 'REFUNDED'].includes(data.status)) { show('failed'); return; }
+      } catch { /* keep trying */ }
+      if (Date.now() - started > 30000) { show('late'); return; }
+      setTimeout(poll, 2000);
+    };
+    poll();
   }
 
   paintSaved();
@@ -755,6 +1059,7 @@
   const openAdminFromHash = () => { if (location.hash === '#admin' && isStaff() && !$('#modal-root .modal')) adminModal(); };
   window.addEventListener('hashchange', openAdminFromHash);
   loadAccount().then(() => {
+    if (paymentToTrack && currentAccount) trackPayment(paymentToTrack);
     loadFeed();
     openAdminFromHash();
   });
