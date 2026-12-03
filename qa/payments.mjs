@@ -135,14 +135,14 @@ const ADMIN = await verifiedUser("Staff Sam", "ADMIN");
   await db.query(`UPDATE "DeliveryRate" SET "feeMinor"=77700 WHERE district='Kandy'`);
   const a = await checkout(BUYER, [{ productId: p, quantity: 1 }], { district: "Colombo" });
   const b = await checkout(BUYER, [{ productId: p, quantity: 1 }], { district: "Kandy" });
-  check("CHK-05", "delivery fee follows the district (default vs Kandy 777.00)", a.status === 201 && b.status === 201 && a.json.data.shippingMinor === 35000 && b.json.data.shippingMinor === 77700 && a.json.data.totalMinor === 250000 + 35000, `${a.json?.data?.shippingMinor}/${b.json?.data?.shippingMinor}`);
+  check("CHK-05", "delivery is FREE: a district fee in the database and SHIPPING_FEE_MINOR are both ignored (shipping 0, total = items)", a.status === 201 && b.status === 201 && a.json.data.shippingMinor === 0 && b.json.data.shippingMinor === 0 && a.json.data.totalMinor === 250000 && b.json.data.totalMinor === 250000, `${a.json?.data?.shippingMinor}/${b.json?.data?.shippingMinor}`);
   // tampering: prices, totals and fees sent by the browser are ignored
   await resetLimits();
   const t = await BUYER.c.post("/api/orders", { items: [{ productId: p, quantity: 2, priceMinor: 1, unitPriceMinor: 1 }], totalMinor: 1, shippingMinor: 0, subtotalMinor: 1, shipping: { ...SHIP, feeMinor: 0 } });
   const trow = t.json?.data ? await orderRow(t.json.data.orderId) : null;
-  check("CHK-06", "tampered price/total/shipping fields are ignored (server prices)", t.status === 201 && trow?.subtotalMinor === 500000 && trow?.shippingMinor === 35000 && trow?.totalMinor === 535000, `${t.status} ${trow?.totalMinor}`);
+  check("CHK-06", "tampered price/total/shipping fields are ignored (server prices)", t.status === 201 && trow?.subtotalMinor === 500000 && trow?.shippingMinor === 0 && trow?.totalMinor === 500000, `${t.status} ${trow?.totalMinor}`);
   const fields = t.json?.data?.checkout?.fields;
-  check("CHK-07", "PayHere form: signed hash, server amount, return/notify urls", !!fields && fields.amount === "5350.00" && fields.hash === md5(MERCHANT + fields.order_id + fields.amount + "LKR" + md5(SECRET)) && /\/api\/payments\/payhere\/notify$/.test(fields.notify_url));
+  check("CHK-07", "PayHere form: signed hash, server amount, return/notify urls", !!fields && fields.amount === "5000.00" && fields.hash === md5(MERCHANT + fields.order_id + fields.amount + "LKR" + md5(SECRET)) && /\/api\/payments\/payhere\/notify$/.test(fields.notify_url));
 }
 
 // last unit cannot be bought twice
@@ -151,7 +151,7 @@ const ADMIN = await verifiedUser("Staff Sam", "ADMIN");
   const p = await mkProduct(1);
   const [r1, r2] = await Promise.all([checkout(BUYER, [{ productId: p, quantity: 1 }]), checkout(OTHER, [{ productId: p, quantity: 1 }])]);
   const codes = [r1.status, r2.status].sort();
-  check("CHK-08", "two parallel checkouts for the last unit: exactly one succeeds, one gets 409", codes[0] === 201 && codes[1] === 409 && (await stockOf(p)) === 0, codes.join("/"));
+  check("CHK-08", "two parallel checkouts for the last unit: both orders can be created (nothing is reserved) and stock is untouched", codes[0] === 201 && codes[1] === 201 && (await stockOf(p)) === 1, codes.join("/"));
 }
 
 // ================================================================ notification (PayHere server-to-server)
@@ -160,7 +160,7 @@ await resetLimits();
   const p = await mkProduct(5);
   const o = await checkout(BUYER, [{ productId: p, quantity: 2 }]);
   const id = o.json.data.orderId;
-  check("NTF-00", "checkout reserves stock at once (5 -> 3) and sets expiry + stockReserved", (await stockOf(p)) === 3 && (await orderRow(id)).stockReserved === true && !!(await orderRow(id)).expiresAt);
+  check("NTF-00", "checkout does NOT reserve stock (5 stays 5), stockReserved is false, an expiry is set", (await stockOf(p)) === 5 && (await orderRow(id)).stockReserved === false && !!(await orderRow(id)).expiresAt);
   const r = (x) => `${x.status}`;
   const wrongSig = await notify(id, { badSig: true }), wrongMerchant = await notify(id, { merchant: "9999999" }), wrongAmt = await notify(id, { amount: "1.00" }), wrongCur = await notify(id, { currency: "USD" });
   const unknownOrder = await notify("does-not-exist");
@@ -192,7 +192,7 @@ await resetLimits();
   const o2 = await checkout(BUYER, [{ productId: p2, quantity: 3 }]);
   const id2 = o2.json.data.orderId;
   const failed = await notify(id2, { status: "-2" });
-  check("NTF-12", "status -2 cancels a PENDING order and returns its stock", failed.status === 200 && (await orderRow(id2)).status === "CANCELLED" && (await stockOf(p2)) === 4, `stock ${await stockOf(p2)}`);
+  check("NTF-12", "status -2 cancels a PENDING order; stock was never touched (still 4)", failed.status === 200 && (await orderRow(id2)).status === "CANCELLED" && (await stockOf(p2)) === 4, `stock ${await stockOf(p2)}`);
   const refundUnpaid = await notify(id2, { status: "-3" });
   check("NTF-13", "status -3 does not refund an order that was never paid", refundUnpaid.status === 200 && (await orderRow(id2)).status === "CANCELLED");
 }
@@ -207,7 +207,7 @@ await resetLimits();
   const wrong = await cronRun("wrong-secret"), none = await fetch(BASE + "/api/cron/orders");
   check("EXP-01", "cron refuses a wrong or missing bearer secret (401)", wrong.status === 401 && none.status === 401, `${wrong.status}/${none.status}`);
   const done = await cronRun();
-  check("EXP-02", "cron cancels the expired unpaid order and restores the stock", done.status === 200 && (await orderRow(id)).status === "CANCELLED" && (await stockOf(p)) === 3, `${done.status} stock ${await stockOf(p)}`);
+  check("EXP-02", "cron cancels the expired unpaid order; stock was never touched (still 3)", done.status === 200 && (await orderRow(id)).status === "CANCELLED" && (await stockOf(p)) === 3, `${done.status} stock ${await stockOf(p)}`);
   const late = await notify(id, { status: "2" });
   const row = await orderRow(id);
   check("EXP-03", "a late payment on an expiry-cancelled order still gives PAID (the customer paid)", late.status === 200 && row.status === "PAID", `${late.status} ${row.status}`);
@@ -271,57 +271,104 @@ await resetLimits();
   check("DEL-13", "a never-paid cancelled order cannot be marked refunded (409)", refundNever.status === 409, String(refundNever.status));
 }
 
-// ================================================================ NEW behaviour (Phase 4b)
+// ================================================================ stock leaves the shelf only AFTER payment
 await resetLimits();
+await db.query(`UPDATE "DeliveryRate" SET active=true`);
 {
-  // P4: lazy expiry without the cron route
+  // creating orders never touches stock; asking for too much gives a clear 409
   const p = await mkProduct(4);
   const o = await checkout(BUYER, [{ productId: p, quantity: 3 }]);
-  const id = o.json.data.orderId;
-  await db.query(`UPDATE "Order" SET "expiresAt"=now()-interval '3 minutes' WHERE id=$1`, [id]);
-  // The lazy expiry runs at most once a minute per server process, so wait for the next window.
-  await sleep(61_000);
+  check("STK-01", "creating an order does not change stock (4 stays 4) and reserves nothing", o.status === 201 && (await stockOf(p)) === 4 && (await orderRow(o.json.data.orderId)).stockReserved === false);
+  const over = await checkout(BUYER, [{ productId: p, quantity: 5 }]);
+  check("STK-02", "asking for more than is left -> 409 naming the item and how many are left", over.status === 409 && /Only 4 left of QA Product/.test(over.json?.error ?? ""), over.json?.error);
+  const zero = await mkProduct(0);
+  const none = await checkout(BUYER, [{ productId: zero, quantity: 1 }]);
+  check("STK-03", "an out-of-stock item cannot be ordered (409 'out of stock')", none.status === 409 && /out of stock/i.test(none.json?.error ?? ""), none.json?.error);
+
+  await resetLimits();
+  const U = await verifiedUser("Many Orders Mo"); const pp = await mkProduct(50); const codes = [];
+  for (let i = 0; i < 6; i++) codes.push((await checkout(U, [{ productId: pp, quantity: 1 }], {}, { keep: true })).status);
+  check("STK-04", "no cap on unpaid orders: 6 in a row all succeed and stock is still 50", codes.every((c) => c === 201) && (await stockOf(pp)) === 50, codes.join(","));
+
+  // lazy expiry (no cron): tidies the unpaid order, touches no stock
+  await resetLimits();
+  const lp = await mkProduct(4);
+  const lo = (await checkout(BUYER, [{ productId: lp, quantity: 3 }])).json.data.orderId;
+  await db.query(`UPDATE "Order" SET "expiresAt"=now()-interval '3 minutes' WHERE id=$1`, [lo]);
+  await sleep(61_000);   // the lazy expiry runs at most once a minute per server process
   await new Client().get("/api/products"); await sleep(500);
-  await ADMIN.c.get("/api/admin/orders");
-  const row = await orderRow(id);
-  check("NEW-01", "an expired unpaid order is cancelled and its stock restored WITHOUT calling the cron route", row.status === "CANCELLED" && (await stockOf(p)) === 4, `${row.status} stock ${await stockOf(p)}`);
+  check("STK-05", "an expired unpaid order is cancelled by the lazy expiry without calling cron, and stock is untouched (4)", (await orderRow(lo)).status === "CANCELLED" && (await stockOf(lp)) === 4);
+}
 
-  // P4: at most 3 open orders per user
-  await resetLimits();
-  const U = await verifiedUser("Hoarder Hal");
-  const pp = await mkProduct(50);
-  const codes = [];
-  for (let i = 0; i < 4; i++) codes.push((await checkout(U, [{ productId: pp, quantity: 1 }], {}, { keep: true })).status);
-  check("NEW-02", "a user may have at most 3 open unpaid orders (the 4th -> 409)", codes.slice(0, 3).every((c) => c === 201) && codes[3] === 409, codes.join(","));
-  const err = (await checkout(U, [{ productId: pp, quantity: 1 }], {}, { keep: true })).json?.error ?? "";
-  check("NEW-03", "the 409 message tells them what to do", /unpaid/i.test(err), err);
-
-  // P5: paid after the stock ran out
-  await resetLimits();
+// two customers, one unit: both may order and pay; the first payer is clean, the second is told
+await resetLimits();
+{
   const sp = await mkProduct(1);
-  const so = await checkout(BUYER, [{ productId: sp, quantity: 1 }]);
-  const sid = so.json.data.orderId;
-  await db.query(`UPDATE "Order" SET "expiresAt"=now()-interval '3 minutes' WHERE id=$1`, [sid]);
-  await cronRun();                                  // order cancelled, stock back to 1
-  const rival = await checkout(OTHER, [{ productId: sp, quantity: 1 }]);   // someone else takes the last unit
-  const lateNotify = await notify(sid, { status: "2" });
-  const srow = await orderRow(sid);
-  check("NEW-04", "a late payment when the item is gone still gives PAID (the customer paid)", rival.status === 201 && lateNotify.status === 200 && srow.status === "PAID", `${rival.status} ${lateNotify.status} ${srow.status}`);
-  check("NEW-05", "…and flags it: attentionNote set + audit order.paid_stock_short, stock never negative", /ran out/i.test(srow.attentionNote ?? "") && (await db.query(`SELECT 1 FROM "AuditLog" WHERE action='order.paid_stock_short' AND "resourceId"=$1`, [sid])).rowCount === 1 && (await stockOf(sp)) >= 0, srow.attentionNote);
+  const oa = (await checkout(BUYER, [{ productId: sp, quantity: 1 }])).json.data.orderId;
+  const ob = (await checkout(OTHER, [{ productId: sp, quantity: 1 }])).json.data.orderId;
+  await notify(oa);
+  const ra = await orderRow(oa);
+  check("STK-10", "first payer: PAID, stock 1 -> 0, paidAt set, no attention note", ra.status === "PAID" && !!ra.paidAt && ra.attentionNote === null && (await stockOf(sp)) === 0, `stock ${await stockOf(sp)}`);
+  await notify(ob);
+  const rb = await orderRow(ob);
+  check("STK-11", "second payer: still PAID (they paid) with 'Paid but out of stock' note, an audit row, stock stays 0 (never negative)", rb.status === "PAID" && /Paid but out of stock: QA Product/.test(rb.attentionNote ?? "") && (await db.query(`SELECT 1 FROM "AuditLog" WHERE action='order.paid_stock_short' AND "resourceId"=$1`, [ob])).rowCount === 1 && (await stockOf(sp)) === 0, rb.attentionNote);
+  const mail = await mailWithSubject(OTHER.email, "About your Dodoo order");
+  const note = (await db.query(`SELECT 1 FROM "Notification" WHERE "userId"=$1 AND type='order.paid_stock_short'`, [OTHER.id])).rowCount;
+  check("STK-12", "the second customer gets an email and a notification that explain what happens next", !!mail && /refund/i.test(mail.HTML ?? "") && note === 1);
+  const again = await notify(ob);
+  check("STK-13", "replaying the notification changes nothing (stock 0, one audit row)", again.status === 200 && (await stockOf(sp)) === 0 && (await db.query(`SELECT 1 FROM "AuditLog" WHERE action='order.paid_stock_short' AND "resourceId"=$1`, [ob])).rowCount === 1);
   const list = await ADMIN.c.get("/api/admin/orders?status=PAID");
-  const inList = list.json?.data?.find((x) => x.id === sid);
-  check("NEW-06", "the admin order list returns attentionNote and the customer phone", /ran out/i.test(inList?.attentionNote ?? "") && inList?.shippingAddress?.phone === "+94771234567");
-  const proc = await ADMIN.c.patch(`/api/admin/orders/${sid}`, { status: "PROCESSING" });
-  check("NEW-07", "moving the order on clears the note", proc.status === 200 && (await orderRow(sid)).attentionNote === null);
-  // cancelling a stock-short order must not invent stock
-  const sp2 = await mkProduct(1);
-  const so2 = (await checkout(BUYER, [{ productId: sp2, quantity: 1 }])).json.data.orderId;
-  await db.query(`UPDATE "Order" SET "expiresAt"=now()-interval '3 minutes' WHERE id=$1`, [so2]); await cronRun();
-  await checkout(OTHER, [{ productId: sp2, quantity: 1 }]);
-  await notify(so2, { status: "2" });
-  const stockBefore = await stockOf(sp2);
-  const cancelShort = await ADMIN.c.patch(`/api/admin/orders/${so2}`, { status: "CANCELLED" });
-  check("NEW-08", "cancelling a paid-but-stock-short order does not add stock that was never taken", cancelShort.status === 200 && (await stockOf(sp2)) === stockBefore, `${stockBefore} -> ${await stockOf(sp2)}`);
+  const inList = list.json?.data?.find((x) => x.id === ob);
+  check("STK-14", "the admin order list carries the attention note and the customer phone", /out of stock/i.test(inList?.attentionNote ?? "") && inList?.shippingAddress?.phone === "+94771234567");
+  const proc = await ADMIN.c.patch(`/api/admin/orders/${ob}`, { status: "PROCESSING" });
+  check("STK-15", "moving the order on clears the note", proc.status === 200 && (await orderRow(ob)).attentionNote === null);
+  const cancelShort = await ADMIN.c.patch(`/api/admin/orders/${ob}`, { status: "CANCELLED" });
+  check("STK-16", "cancelling the short order gives back nothing (those units were never taken): stock stays 0", cancelShort.status === 200 && (await stockOf(sp)) === 0, `stock ${await stockOf(sp)}`);
+  const cancelClean = await ADMIN.c.patch(`/api/admin/orders/${oa}`, { status: "CANCELLED" });
+  check("STK-17", "cancelling the first (paid, stock taken) order gives its unit back exactly once", cancelClean.status === 200 && (await stockOf(sp)) === 1, `stock ${await stockOf(sp)}`);
+}
+
+// legacy orders: made before this change, stock already taken at checkout (stockReserved = true)
+await resetLimits();
+{
+  const lp = await mkProduct(10);
+  let n = 0;
+  const legacy = async (qty) => {
+    const id = `qa-legacy-${run}-${n++}`;
+    await db.query(`UPDATE "Product" SET "stockQuantity"="stockQuantity"-$2 WHERE id=$1`, [lp, qty]);          // what the old checkout did
+    await db.query(`INSERT INTO "Order" (id,"userId",status,currency,"subtotalMinor","shippingMinor","totalMinor","paymentProvider","shippingAddress","stockReserved","expiresAt","updatedAt") VALUES ($1,$2,'PENDING','LKR',$3,0,$3,'payhere',$4::jsonb,true,now()+interval '20 minutes',now())`, [id, BUYER.id, 250000 * qty, JSON.stringify(SHIP)]);
+    await db.query(`INSERT INTO "OrderItem" (id,"orderId","productId",quantity,"unitPriceMinor","productName") VALUES ($1,$2,$3,$4,250000,'Legacy item')`, [`${id}-i`, id, lp, qty]);
+    return id;
+  };
+  const l1 = await legacy(1);                         // stock 10 -> 9
+  await notify(l1);
+  check("LEG-01", "legacy order paid: stock is NOT taken a second time (stays 9), stockReserved cleared", (await orderRow(l1)).status === "PAID" && (await stockOf(lp)) === 9 && (await orderRow(l1)).stockReserved === false, `stock ${await stockOf(lp)}`);
+  const l2 = await legacy(2);                         // stock 9 -> 7
+  await notify(l2, { status: "-2" }); await notify(l2, { status: "-2" });
+  check("LEG-02", "legacy order cancelled by PayHere: its 2 units come back exactly once (7 -> 9, replay changes nothing)", (await orderRow(l2)).status === "CANCELLED" && (await stockOf(lp)) === 9, `stock ${await stockOf(lp)}`);
+  const l3 = await legacy(1);                         // stock 9 -> 8
+  await db.query(`UPDATE "Order" SET "expiresAt"=now()-interval '2 minutes' WHERE id=$1`, [l3]);
+  await cronRun(); await cronRun();
+  check("LEG-03", "legacy order expired: its unit comes back exactly once (8 -> 9)", (await orderRow(l3)).status === "CANCELLED" && (await stockOf(lp)) === 9, `stock ${await stockOf(lp)}`);
+}
+
+// free delivery in every district
+await resetLimits();
+{
+  const fp = await mkProduct(500, 100000);
+  const districts = (await db.query(`SELECT district FROM "DeliveryRate" WHERE active ORDER BY district`)).rows.map((r) => r.district);
+  const bad = [];
+  for (const [i, d] of districts.entries()) {
+    if (i % 8 === 7) await resetLimits();
+    const r = await checkout(BUYER, [{ productId: fp, quantity: 2 }], { district: d });
+    if (!(r.status === 201 && r.json.data.shippingMinor === 0 && r.json.data.totalMinor === 200000 && r.json.data.checkout.fields.amount === "2000.00")) bad.push(`${d}:${r.status}`);
+  }
+  check("FREE-01", `all ${districts.length} districts: shipping 0, total = items, PayHere amount = items`, districts.length === 25 && bad.length === 0, bad.join(","));
+  await resetLimits();
+  const tamper = await BUYER.c.post("/api/orders", { items: [{ productId: fp, quantity: 1 }], shippingMinor: 99900, shipping: { ...SHIP, feeMinor: 99900 } });
+  check("FREE-02", "a shipping fee sent by the browser is ignored", tamper.status === 201 && tamper.json.data.shippingMinor === 0 && tamper.json.data.totalMinor === 100000);
+  const pub = await new Client().get("/api/delivery-rates");
+  check("FREE-03", "public delivery list: 25 districts, every fee 0", pub.json?.data?.length === 25 && pub.json.data.every((r) => r.feeMinor === 0));
 }
 
 // ================================================================ the whole journey
@@ -359,6 +406,12 @@ await resetLimits();
   const seen = (await J.c.get("/api/orders")).json?.data?.find((x) => x.id === id);
   await ADMIN.c.patch(`/api/admin/orders/${id}`, { status: "DELIVERED" });
   const s5 = (await orderRow(id)).status;
+  const countMails = async (part) => { for (let i = 0; i < 20; i++) { const list = (await (await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${J.email}"`)}`)).json()).messages ?? []; const n = list.filter((m) => (m.Subject || "").includes(part)).length; if (n) return n; await sleep(300); } return 0; };
+  const deliveredMails = await countMails("was delivered");
+  const badMove = await ADMIN.c.patch(`/api/admin/orders/${id}`, { status: "DELIVERED" });   // already delivered: invalid
+  await sleep(800);
+  const after = await countMails("was delivered");
+  check("EML-01", "moving an order to DELIVERED emails the customer exactly once; an invalid move (409) sends nothing more", deliveredMails === 1 && badMove.status === 409 && after === 1, `${deliveredMails}/${badMove.status}/${after}`);
   check("JNY-01", "journey: PENDING -> PAID -> PROCESSING -> SHIPPED -> DELIVERED with both emails and the customer seeing tracking", [s1, s2, s3, seen?.status, s5].join(">") === "PENDING>PAID>PROCESSING>SHIPPED>DELIVERED" && !!conf && !!shipMail && seen?.trackingNumber === "DX99887766", [s1, s2, s3, seen?.status, s5].join(">"));
 }
 

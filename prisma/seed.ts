@@ -79,6 +79,9 @@ async function main() {
     const listing = { petId: p.id, ownerId: shelter.id, status: "PUBLISHED" as const, title: p.title, story: `${p.name} is a sample pet used for development. The real listing text will be written by the caregiver.`, city: p.city, countryCode: "LK", publishedAt: now };
     await prisma.adoptionListing.upsert({ where: { id: `listing-${p.id}` }, create: { id: `listing-${p.id}`, ...listing }, update: listing });
   }
+  // Free delivery all over Sri Lanka: every district exists, is active and charges nothing (the migration does the same for existing databases).
+  const DISTRICTS = ["Ampara", "Anuradhapura", "Badulla", "Batticaloa", "Colombo", "Galle", "Gampaha", "Hambantota", "Jaffna", "Kalutara", "Kandy", "Kegalle", "Kilinochchi", "Kurunegala", "Mannar", "Matale", "Matara", "Monaragala", "Mullaitivu", "Nuwara Eliya", "Polonnaruwa", "Puttalam", "Ratnapura", "Trincomalee", "Vavuniya"];
+  for (const district of DISTRICTS) await prisma.deliveryRate.upsert({ where: { district }, create: { id: `dr_${district.toLowerCase().replace(/ /g, "_")}`, district, feeMinor: 0, active: true }, update: { feeMinor: 0 } });
   console.log(`Seeded ${providers.length} providers, ${products.length} products, ${articles.length} articles, ${pets.length} adoption listings (all samples).`);
 }
 

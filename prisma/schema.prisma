@@ -300,10 +300,12 @@ model Order {
   expiresAt             DateTime?
   stockReserved         Boolean     @default(false)
   attentionNote         String?     @db.VarChar(300)
+  paidAt                DateTime?
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
   items                 OrderItem[]
   @@index([userId, createdAt])
+  @@index([status, paidAt])
 }
 
 model OrderItem {

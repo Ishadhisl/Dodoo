@@ -260,3 +260,18 @@ Browser tests: `qa/ui-test.mjs` (flows | sweep) සහ `qa/a11y-audit.mjs`. ඒ�
 | `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
 
 Old tests changed because the behaviour changed: the petId-based `POST /api/adoption` and the "Find a new home" button (regression D-05, REQ-3, REQ-6; UI N2, N5, O1, P3, Q2), plus data set-up that no longer comes from a seeded database. Not tested: the `s3` storage driver, a real PayHere sandbox payment (PayHere cannot reach this computer), the production HTTPS setup on a real domain.
+
+## 13. 2026-12-03: stock after payment, free delivery, admin dashboard
+
+| Suite | Result |
+|---|---|
+| `payments.mjs` (extended) | 68/68 |
+| `admin-dashboard.mjs` (new) | 43/43 |
+| `pets-adoption.mjs` | 95/95 |
+| `regression.mjs` (updated) | 168/168 |
+| `ui-test.mjs pa` (PA + new PB flows) | 27/28 on one database; the failure is a PA name collision from re-running on the same database (see qa/README.md) |
+| `ui-test.mjs flows` | 63/65 (G3 needs a Gemini key; A4 Unsplash photos did not load in headless Chrome here) |
+| `ui-test.mjs sweep` | 80 controls, 0 browser problems |
+| `a11y-audit.mjs` | 13 pages incl. 9 admin pages, 0 problems |
+
+Found by the tests: a layout's `notFound()` did not stop an admin PAGE from running, so a signed-out visitor's 404 response still carried the income numbers. Every admin page now calls `requireStaff()` before reading data.

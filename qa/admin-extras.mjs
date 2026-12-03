@@ -112,7 +112,7 @@ export async function run({ check, db, BASE, mailsTo, E, C, D, verifiedUser }) {
   const f3 = await order(D.c);
   check("ADMIN", "an unpaid order cannot be marked REFUNDED (409)", (await step(f3.order_id, { status: "REFUNDED" })).status === 409);
   const stockPending = await stockOf(prod.id);
-  check("ADMIN", "an unpaid order can be cancelled and its reservation is released", (await step(f3.order_id, { status: "CANCELLED" })).status === 200 && (await stockOf(prod.id)) === stockPending + 1);
+  check("ADMIN", "an unpaid order can be cancelled; its stock was never taken, so stock is unchanged", (await step(f3.order_id, { status: "CANCELLED" })).status === 200 && (await stockOf(prod.id)) === stockPending);
 
   // ---------------- Job 6: delivery fees ----------------
   check("ADMIN", "normal user cannot read delivery fees (403)", (await D.c.get("/api/admin/delivery")).status === 403);
@@ -120,12 +120,12 @@ export async function run({ check, db, BASE, mailsTo, E, C, D, verifiedUser }) {
   const rates = await E.c.get("/api/admin/delivery");
   check("ADMIN", "admin sees all 25 districts", rates.status === 200 && rates.json.data.length === 25);
   check("ADMIN", "negative fee rejected (400)", (await E.c.patch("/api/admin/delivery", { district: "Matara", feeLkr: -5 })).status === 400);
-  check("ADMIN", "admin sets the Matara fee", (await E.c.patch("/api/admin/delivery", { district: "Matara", feeLkr: 650.5 })).status === 200);
+  check("ADMIN", "a delivery fee can no longer be set: delivery is free (400)", (await E.c.patch("/api/admin/delivery", { district: "Matara", feeLkr: 650.5 })).status === 400);
   const f4 = await order(D.c);
-  check("ADMIN", "the new fee is charged at checkout", (await db.query(`SELECT "shippingMinor" FROM "Order" WHERE id=$1`, [f4.order_id])).rows[0].shippingMinor === 65050);
+  check("ADMIN", "Matara checkout is free (shipping 0)", (await db.query(`SELECT "shippingMinor" FROM "Order" WHERE id=$1`, [f4.order_id])).rows[0].shippingMinor === 0);
   await E.c.patch("/api/admin/delivery", { district: "Matara", active: false });
   check("ADMIN", "switching a district off blocks checkout there (400)", (await D.c.post("/api/orders", { items: [{ productId: prod.id, quantity: 1 }], shipping: ship })).status === 400);
-  await E.c.patch("/api/admin/delivery", { district: "Matara", active: true, feeLkr: null });
+  await E.c.patch("/api/admin/delivery", { district: "Matara", active: true });
   // ---------------- Part A: every admin route is locked ----------------
   const anon = () => new E.c.constructor();
   const routes = [["GET", "/api/admin/listings"], ["GET", "/api/admin/products"], ["GET", "/api/admin/orders"], ["GET", "/api/admin/providers"], ["GET", "/api/admin/holidays"], ["GET", "/api/admin/delivery"], ["GET", "/api/admin/messages"], ["GET", "/api/admin/articles"],
@@ -141,6 +141,7 @@ export async function run({ check, db, BASE, mailsTo, E, C, D, verifiedUser }) {
   check("PARTA", `all ${routes.length + 2} admin routes: 401 signed out, 403 as owner, not blocked for admin`, bad.length === 0, bad.join(" | "));
 
   // ---------------- Part A: Sri Lankan mobile numbers ----------------
+  await db.query(`UPDATE "Product" SET "stockQuantity"=50 WHERE id=$1`, [prod.id]);   // earlier lifecycle checks used the stock up
   const G = await verifiedUser("PhoneG");
   const stored = [];
   for (const phone of ["0719062507", "071 906 2507", "+94719062507"]) {

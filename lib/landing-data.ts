@@ -5,7 +5,8 @@ import { expireStaleOrders } from "@/lib/orders";
 
 /** Everything the adoption cards and the detail dialog need. Only public fields (see lib/adoption.ts). Samples leave the optional ones empty. */
 export type PetCard = { listingId: string | null; name: string; meta: string; img: string; tag: string; story?: string; photos?: string[]; sex?: string | null; neutered?: boolean | null; vaccinated?: boolean | null; city?: string };
-export type ProductCard = { id: string | null; name: string; kind: string; priceMinor: number; currency: string; img: string; tag: string };
+/** stock: units on the shelf (null/undefined for samples). Shown as "Only N left" at 1 to 5, and the add button is off at 0. */
+export type ProductCard = { id: string | null; name: string; kind: string; priceMinor: number; currency: string; img: string; tag: string; stock?: number | null };
 export type ArticleCard = { slug: string | null; title: string; category: string; date: string | null; img: string; alt?: string };
 
 // Sample photos are saved in public/samples (see scripts/fetch-samples.mjs), so the site does not depend on Unsplash.
@@ -49,7 +50,7 @@ export async function loadLandingData() {
       orderBy: { publishedAt: "desc" },
       take: 8
     }).catch(() => []),
-    prisma.product.findMany({ where: { isPublished: true }, select: { id: true, name: true, description: true, category: true, currency: true, priceMinor: true, imageKeys: true }, orderBy: { name: "asc" }, take: 6 }).catch(() => []),
+    prisma.product.findMany({ where: { isPublished: true }, select: { id: true, name: true, description: true, category: true, currency: true, priceMinor: true, stockQuantity: true, imageKeys: true }, orderBy: { name: "asc" }, take: 6 }).catch(() => []),
     prisma.article.findMany({ where: { status: "PUBLISHED", publishedAt: { lte: new Date() } }, select: { slug: true, title: true, category: true, publishedAt: true, coverImageUrl: true, coverImageAlt: true }, orderBy: { publishedAt: "desc" }, take: 3 }).catch(() => [])
   ]);
 
@@ -64,7 +65,7 @@ export async function loadLandingData() {
   }));
   const productCards: ProductCard[] = products.map((p) => ({
     id: p.id, name: p.name, kind: p.description.slice(0, 60), priceMinor: p.priceMinor, currency: p.currency,
-    img: firstMediaUrl(p.imageKeys) ?? "", tag: p.category.toUpperCase()
+    img: firstMediaUrl(p.imageKeys) ?? "", tag: p.category.toUpperCase(), stock: p.stockQuantity
   }));
   const articleCards: ArticleCard[] = articles.map((a) => ({ slug: a.slug, title: a.title, category: a.category.toUpperCase(), date: a.publishedAt?.toISOString() ?? null, img: (mediaUrl(a.coverImageUrl) ?? "").replace(/w=\d+/, "w=700"), alt: a.coverImageAlt ?? "" }));
 

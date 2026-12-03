@@ -125,8 +125,11 @@
     const p = products[index]; if (!p) return;
     const key = p.id || `sample:${p.name}`;
     const line = cart.find((i) => i.key === key);
-    if (line) line.qty = Math.min(line.qty + 1, 20);
-    else cart.push({ key, name: p.name, priceMinor: p.priceMinor, currency: p.currency, qty: 1 });
+    const stock = typeof p.stock === 'number' ? p.stock : null;       // samples have no stock number
+    if (stock !== null && stock < 1) { showToast(`${p.name} is out of stock.`); return; }
+    const cap = stock === null ? 20 : Math.min(20, stock);
+    if (line) { if (line.qty >= cap) { showToast(`Only ${cap} available.`); return; } line.qty += 1; line.maxQty = cap; }
+    else cart.push({ key, name: p.name, priceMinor: p.priceMinor, currency: p.currency, qty: 1, ...(stock === null ? {} : { maxQty: cap }) });
     updateCart();
     showToast(`${p.name} added to your bag`);
   }
@@ -159,7 +162,7 @@
     }
     const totals = cart.reduce((t, i) => ({ ...t, [i.currency]: (t[i.currency] || 0) + i.priceMinor * i.qty }), {});
     const rows = cart.map((i, idx) => `<article class="cart-row"><div><strong>${escapeText(i.name)}</strong><span>${escapeText(formatPrice(i.priceMinor * i.qty, i.currency))}</span></div><div class="qty"><button type="button" data-qty="${idx}" data-delta="-1" aria-label="One less ${escapeText(i.name)}"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><span aria-label="Quantity">${i.qty}</span><button type="button" data-qty="${idx}" data-delta="1" aria-label="One more ${escapeText(i.name)}"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button type="button" class="cart-remove" data-remove="${idx}">Remove</button></div></article>`).join('');
-    const dialog = modal(`<div class="eyebrow">A VERY GOOD BAG <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Your little finds</h2>${note ? `<p class="modal-note" role="status">${escapeText(note)}</p>` : ''}<div class="care-list">${rows}</div><p><strong>Items: ${Object.entries(totals).map(([c, m]) => escapeText(formatPrice(m, c))).join(' + ')}</strong><br><small>Delivery fee is added at checkout, once you choose your district.</small></p><p class="modal-note">${currentAccount ? 'You pay securely on PayHere (cards, eZ Cash, mCash, bank transfer). Dodoo never sees your card details.' : 'Only signed-in customers can buy. You will be asked to sign in or create an account first, and your bag stays here.'}</p><button type="button" class="button button-dark" id="checkout-button">${currentAccount ? 'Continue to checkout' : 'Sign in to check out'} <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button>`);
+    const dialog = modal(`<div class="eyebrow">A VERY GOOD BAG <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Your little finds</h2>${note ? `<p class="modal-note" role="status">${escapeText(note)}</p>` : ''}<div class="care-list">${rows}</div><p><strong>Items: ${Object.entries(totals).map(([c, m]) => escapeText(formatPrice(m, c))).join(' + ')}</strong><br><small>Free delivery all over Sri Lanka.</small></p><p class="modal-note">${currentAccount ? 'You pay securely on PayHere (cards, eZ Cash, mCash, bank transfer). Dodoo never sees your card details.' : 'Only signed-in customers can buy. You will be asked to sign in or create an account first, and your bag stays here.'}</p><button type="button" class="button button-dark" id="checkout-button">${currentAccount ? 'Continue to checkout' : 'Sign in to check out'} <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button>`);
     dialog.addEventListener('click', (e) => {
       const q = e.target.closest('[data-qty]'), r = e.target.closest('[data-remove]');
       if (q) {
@@ -175,6 +178,19 @@
 
   // ---------- checkout with PayHere ----------
   const LK_MOBILE = /^(?:\+94|0)7\d{8}$/;
+  // Lines of the bag that the shop can no longer supply (read fresh from the shop). Nothing is reserved: stock is confirmed when payment is received.
+  async function stockIssues() {
+    try {
+      const { data } = await api('/api/products');
+      const byId = new Map(data.map((p) => [p.id, p]));
+      return cart.map((i, idx) => {
+        if (i.key.startsWith('sample:')) return null;
+        const p = byId.get(i.key), stock = p ? p.stockQuantity : 0;
+        if (!p || stock < 1) return { idx, name: i.name, stock: 0 };
+        return i.qty > stock ? { idx, name: i.name, stock } : null;
+      }).filter(Boolean);
+    } catch { return []; }
+  }
   async function checkoutModal() {
     if (cart.some((i) => i.key.startsWith('sample:'))) { showToast('Sample products can’t be ordered. Remove them from your bag first.'); return; }
     if (!currentAccount) { requireSignIn('Sign in to check out.', checkoutModal); return; }
@@ -183,12 +199,18 @@
     if (!rates.length) { showToast('Delivery is not available right now. Please try again later.'); return; }
     const currency = cart[0].currency;
     const subtotal = cart.reduce((n, i) => n + i.priceMinor * i.qty, 0);
-    modal(`<div class="eyebrow">ALMOST THERE <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Delivery details</h2><form class="modal-form" id="checkout-form" novalidate><label>First name<input name="firstName" required maxlength="60" autocomplete="given-name"></label><label>Last name<input name="lastName" required maxlength="60" autocomplete="family-name"></label><label>Mobile number (we call this if there is a delivery problem)<input name="phone" required type="tel" inputmode="tel" autocomplete="tel" placeholder="077 123 4567"></label><label>Delivery address<input name="address" required maxlength="200" autocomplete="street-address" placeholder="House no, street"></label><label>District<select name="district" required><option value="">Choose your district</option>${rates.map((r) => `<option value="${escapeText(r.district)}" data-fee="${r.feeMinor}">${escapeText(r.district)}</option>`).join('')}</select></label><label>City / town<input name="city" required maxlength="80" autocomplete="address-level2"></label><label>Postal code (optional)<input name="postalCode" inputmode="numeric" maxlength="10" autocomplete="postal-code"></label><dl class="checkout-summary"><div><dt>Items</dt><dd>${escapeText(formatPrice(subtotal, currency))}</dd></div><div><dt>Delivery</dt><dd id="fee-line">Choose a district</dd></div><div><dt><strong>Total</strong></dt><dd><strong id="total-line">${escapeText(formatPrice(subtotal, currency))}</strong></dd></div></dl><button class="button button-dark" type="submit">Pay with PayHere <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="checkout-status" role="status" aria-live="polite"></p></form><p class="modal-note">Prices and stock are checked again on our server. We hold your items for 30 minutes while you pay on PayHere.</p>`);
+    const issues = await stockIssues();
+    const issuesHtml = issues.length ? `<div class="bag-issues" role="alert"><p><strong>Please fix your bag before paying:</strong></p><ul>${issues.map((x) => `<li>${escapeText(x.name)}: ${x.stock ? `only ${x.stock} left` : 'out of stock'} ${x.stock ? `<button type="button" class="text-link" data-fix="${x.idx}" data-use="${x.stock}">Use ${x.stock}</button> ` : ''}<button type="button" class="cart-remove" data-drop="${x.idx}">Remove</button></li>`).join('')}</ul></div>` : '';
+    const dlg = modal(`<div class="eyebrow">ALMOST THERE <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Delivery details</h2>${issuesHtml}<form class="modal-form" id="checkout-form" novalidate><label>First name<input name="firstName" required maxlength="60" autocomplete="given-name"></label><label>Last name<input name="lastName" required maxlength="60" autocomplete="family-name"></label><label>Mobile number (we call this if there is a delivery problem)<input name="phone" required type="tel" inputmode="tel" autocomplete="tel" placeholder="077 123 4567"></label><label>Delivery address<input name="address" required maxlength="200" autocomplete="street-address" placeholder="House no, street"></label><label>District<select name="district" required><option value="">Choose your district</option>${rates.map((r) => `<option value="${escapeText(r.district)}">${escapeText(r.district)}</option>`).join('')}</select></label><label>City / town<input name="city" required maxlength="80" autocomplete="address-level2"></label><label>Postal code (optional)<input name="postalCode" inputmode="numeric" maxlength="10" autocomplete="postal-code"></label><dl class="checkout-summary"><div><dt>Items</dt><dd>${escapeText(formatPrice(subtotal, currency))}</dd></div><div><dt>Delivery</dt><dd id="fee-line">Free</dd></div><div><dt><strong>Total</strong></dt><dd><strong id="total-line">${escapeText(formatPrice(subtotal, currency))}</strong></dd></div></dl><button class="button button-dark" type="submit"${issues.length ? ' disabled' : ''}>Pay with PayHere <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="checkout-status" role="status" aria-live="polite"></p></form><p class="modal-note">Free delivery all over Sri Lanka. Prices are checked again on our server, and stock is confirmed when your payment is received.</p>`);
     const form = $('#checkout-form'), status = $('#checkout-status');
-    form.elements.district.addEventListener('change', (e) => {
-      const fee = e.target.selectedOptions[0]?.dataset.fee;
-      $('#fee-line').textContent = fee === undefined ? 'Choose a district' : (+fee ? formatPrice(+fee, currency) : 'Free');
-      $('#total-line').textContent = formatPrice(subtotal + (fee === undefined ? 0 : +fee), currency);
+    // Fix a bag line that the shop can no longer supply, then check again.
+    dlg.addEventListener('click', (e) => {
+      const use = e.target.closest('[data-fix]'), drop = e.target.closest('[data-drop]');
+      if (!use && !drop) return;
+      if (use) { const line = cart[+use.dataset.fix]; if (line) { line.qty = +use.dataset.use; line.maxQty = +use.dataset.use; } }
+      else cart.splice(+drop.dataset.drop, 1);
+      updateCart();
+      if (cart.length) checkoutModal(); else cartModal(true);
     });
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -198,6 +220,8 @@
       if (!f.district) { status.textContent = 'Choose your district.'; form.elements.district.focus(); return; }
       if (f.postalCode && !/^\d+$/.test(f.postalCode)) { status.textContent = 'Postal code can only have digits.'; form.elements.postalCode.focus(); return; }
       if (!f.postalCode) delete f.postalCode;
+      // PayHere ties its merchant secret to the address of the shop. From any other address (e.g. localhost) it answers "Unauthorized payment request".
+      if (pageData.appOrigin && pageData.appOrigin !== location.origin) { status.textContent = `Payments only work when the shop is opened at ${pageData.appOrigin}. Please open that address and try again.`; return; }
       button.disabled = true; status.textContent = 'Preparing your order…';
       try {
         const { data } = await api('/api/orders', { method: 'POST', body: JSON.stringify({ items: cart.map((i) => ({ productId: i.key, quantity: i.qty })), shipping: f }) });
@@ -215,14 +239,18 @@
       const { data } = await api('/api/orders');
       const list = $('#orders-list'); if (!list) return;
       $('#orders-status').textContent = data.length ? '' : 'No orders yet.';
-      list.innerHTML = data.map((o) => {
+      // "Unpaid" = still waiting for payment, or cancelled before it was ever paid. Nothing was charged by Dodoo for those.
+      const unpaid = (o) => o.status === 'PENDING' || (o.status === 'CANCELLED' && !o.paidAt);
+      const card = (o) => {
         const a = o.shippingAddress || {};
         const where = [[a.firstName, a.lastName].filter(Boolean).join(' '), a.address, [a.city, a.postalCode].filter(Boolean).join(' '), a.district].filter(Boolean).join(', ');
-        const note = o.status === 'PENDING' ? '<p class="modal-note">Not paid yet. Nothing will be sent until payment is confirmed.</p>'
+        const note = unpaid(o) ? '<p class="modal-note">Not paid. Nothing was charged by Dodoo.</p>'
           : o.status === 'PAID' ? '<p class="modal-note">Payment received. We will pack it soon.</p>'
           : o.status === 'CANCELLED' ? '<p class="modal-note">This order was cancelled and nothing is being sent.</p>' : '';
-        return `<article class="inbox-item"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong> <span class="status-pill status-${escapeText(o.status.toLowerCase())}">${escapeText(ORDER_TEXT[o.status] || o.status)}</span><small> · ${escapeText(new Date(o.createdAt).toLocaleDateString())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><small>Delivery ${escapeText(formatPrice(o.shippingMinor || 0, o.currency))}</small><br><strong>${escapeText(formatPrice(o.totalMinor, o.currency))}</strong>${where ? `<p>Deliver to: ${escapeText(where)}${a.phone ? ` · ${escapeText(a.phone)}` : ''}</p>` : ''}${note}${o.trackingNumber ? `<p>Shipped with ${escapeText(o.carrier || 'courier')}. Tracking number: <strong>${escapeText(o.trackingNumber)}</strong></p>` : ''}</article>`;
-      }).join('');
+        return `<article class="inbox-item${unpaid(o) ? ' order-muted' : ''}"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong> <span class="status-pill status-${escapeText(o.status.toLowerCase())}">${escapeText(unpaid(o) && o.status === 'CANCELLED' ? 'Cancelled (not paid)' : (ORDER_TEXT[o.status] || o.status))}</span><small> · ${escapeText(new Date(o.createdAt).toLocaleDateString())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><small>Delivery: ${o.shippingMinor ? escapeText(formatPrice(o.shippingMinor, o.currency)) : 'Free'}</small><br><strong>${escapeText(formatPrice(o.totalMinor, o.currency))}</strong>${where ? `<p>Deliver to: ${escapeText(where)}${a.phone ? ` · ${escapeText(a.phone)}` : ''}</p>` : ''}${note}${o.trackingNumber ? `<p>Shipped with ${escapeText(o.carrier || 'courier')}. Tracking number: <strong>${escapeText(o.trackingNumber)}</strong></p>` : ''}</article>`;
+      };
+      const paid = data.filter((o) => !unpaid(o)), others = data.filter(unpaid);
+      list.innerHTML = paid.map(card).join('') + (others.length ? `<details class="unpaid-group"><summary>Unpaid / cancelled (${others.length})</summary>${others.map(card).join('')}</details>` : '');
     } catch (error) { $('#orders-status').textContent = error.message; }
   }
 
@@ -236,6 +264,7 @@
       const data = await api('/api/auth/get-session');
       currentAccount = data?.user || null;
     } catch { currentAccount = null; }
+    const adminLink = $('.admin-link'); if (adminLink) adminLink.hidden = !isStaff();
     const label = $('.account-label');
     if (label) label.textContent = currentAccount?.name?.split(' ')[0] || 'My account';
     if (!currentAccount) { drawOwnedPets([]); return; }
@@ -244,7 +273,7 @@
 
   function accountModal(mode = 'signin', note = '') {
     if (currentAccount) {
-      modal(`<div class="eyebrow">YOUR DODOO ACCOUNT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Hello, ${escapeText(currentAccount.name || 'friend')}.</h2><p>${escapeText(currentAccount.email)}</p><p id="notif-summary" class="modal-note">Checking for messages…</p><div class="modal-actions"><button type="button" class="button button-dark" id="inbox-button">My listings &amp; inquiries <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button type="button" class="button" id="orders-button">My orders</button><button type="button" class="button" id="signout-button">Sign out</button></div>`);
+      modal(`<div class="eyebrow">YOUR DODOO ACCOUNT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Hello, ${escapeText(currentAccount.name || 'friend')}.</h2><p>${escapeText(currentAccount.email)}</p><p id="notif-summary" class="modal-note">Checking for messages…</p><div class="modal-actions">${isStaff() ? '<a class="button button-dark" href="/admin">Admin dashboard</a>' : ''}<button type="button" class="button button-dark" id="inbox-button">My listings &amp; inquiries <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button type="button" class="button" id="orders-button">My orders</button><button type="button" class="button" id="signout-button">Sign out</button></div>`);
       $('#orders-button').addEventListener('click', ordersModal);
       api('/api/notifications').then((r) => { const s = $('#notif-summary'); if (s) s.textContent = r.unread ? `You have ${r.unread} new notification${r.unread === 1 ? '' : 's'}.` : 'No new notifications.'; }).catch(() => { const s = $('#notif-summary'); if (s) s.textContent = ''; });
       $('#inbox-button').addEventListener('click', inboxModal);
@@ -270,7 +299,7 @@
           return;
         }
         closeModal(); await loadAccount(); showToast('You’re signed in. Welcome back!');
-        if (afterSignIn) { const next = afterSignIn; afterSignIn = null; next(); } else if (isStaff()) adminModal();
+        if (afterSignIn) { const next = afterSignIn; afterSignIn = null; next(); } else if (isStaff()) location.assign('/admin');
       } catch (error) {
         // Better Auth answers "Invalid origin" when the page was opened from an address Dodoo does not trust (an old http:// bookmark, a LAN address...).
         status.textContent = /invalid origin/i.test(error.message || '')

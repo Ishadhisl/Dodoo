@@ -30,3 +30,14 @@ All of these use the throw-away database `dodoo_qa` (never the real one) and a Q
 | `copy-sample-data.sh` | copies only the sample rows from the dev database into `dodoo_qa` (we never run `db:seed`) | `bash qa/copy-sample-data.sh` |
 
 Notes: `regression.mjs` and the `flows` mode are not repeatable on the same database; recreate `dodoo_qa` (`DROP DATABASE … WITH (FORCE)`, `prisma migrate deploy`, `copy-sample-data.sh`) before each full run. The browser harness needs an absolute output folder.
+
+## Added 2026-12-03: stock after payment, free delivery, admin dashboard
+
+| File | What it proves | Command |
+|---|---|---|
+| `payments.mjs` (extended, 68 checks) | stock is only taken after the verified payment; two buyers for the last unit; legacy reserved orders; free delivery in all 25 districts; delivered email; the whole journey with the real simulator script | as before |
+| `admin-dashboard.mjs` (new, 43 checks) | /admin and every admin API are staff only (404 / 401 / 403), income maths around Sri Lanka midnight, counts, filters, order pages, CSV, delivery toggles | `BASE=… DATABASE_URL=…dodoo_qa node qa/admin-dashboard.mjs` |
+| `ui-test.mjs <absolute dir> pa` (PA0-PA17 and PB0-PB9) | browser flows at 390 and 1280 px, including the dashboard, a closed PayHere tab, a bag line that ran out | as before |
+| `make-qa-admin.mjs` + `a11y-audit.mjs` | the accessibility audit now also covers 9 admin pages (set A11Y_ADMIN_EMAIL / A11Y_ADMIN_PASSWORD) | `A11Y_ADMIN_EMAIL=$(node qa/make-qa-admin.mjs) A11Y_ADMIN_PASSWORD='Passw0rd!QA' node --experimental-websocket qa/a11y-audit.mjs <dir>` |
+
+Run `regression.mjs`, the UI `flows` mode and the PA/PB mode each on a freshly created `dodoo_qa` (they leave data behind that the next run trips over: care centers, pet names, messages).

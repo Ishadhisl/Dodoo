@@ -253,6 +253,59 @@ paths:
         '400': { description: Reason missing or too short }
         '403': { description: Staff only }
         '404': { description: Listing not found in a state that allows this decision }
+  /api/orders:
+    post:
+      tags: [Shop]
+      summary: "Create an order and get the PayHere checkout form. Stock is CHECKED but not changed: it leaves the shelf only when PayHere's verified notification makes the order Paid."
+      description: "Prices, totals and delivery are computed on the server (delivery is always free, shippingMinor is 0). A fee or total sent by the browser is ignored."
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Order created (PENDING) with the PayHere form fields }
+        '400': { description: "Validation failed, or the district is unknown / switched off" }
+        '401': { description: Sign-in required }
+        '409': { description: "Not enough stock: 'Only 2 left of <item>.' or '<item> is out of stock.'" }
+        '429': { description: Too many checkout attempts }
+  /api/delivery-rates:
+    get:
+      tags: [Shop]
+      summary: Districts we deliver to. Delivery is free everywhere, so every feeMinor is 0.
+      responses:
+        '200': { description: "{ data: [{ district, feeMinor: 0 }], freeDelivery: true }" }
+  /api/admin/stats:
+    get:
+      tags: [Admin]
+      summary: "Staff: the dashboard numbers (income today / week / month / all time in Sri Lanka time, refunded, counts, low stock, 30-day chart, top products)"
+      description: "Income = total of orders that are Paid, Packing, Shipped or Delivered, counted on the day the payment was confirmed (paidAt). Refunded orders are not income. Before PayHere's fees."
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Statistics }
+        '401': { description: Sign-in required }
+        '403': { description: Staff only }
+  /api/admin/orders/export:
+    get:
+      tags: [Admin]
+      summary: "Staff: the filtered order list as CSV (query: view = real | unpaid | a status, from, to, q). The default is real orders, so unpaid orders are not in it."
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: "text/csv attachment (order number, date, status, total, currency, items, district)" }
+        '401': { description: Sign-in required }
+        '403': { description: Staff only }
+  /api/admin/delivery:
+    get:
+      tags: [Admin]
+      summary: "Staff: the 25 districts and whether we deliver there (no fees: delivery is free)"
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Districts }
+        '403': { description: Staff only }
+    patch:
+      tags: [Admin]
+      summary: "Staff: switch a district on or off. Body { district, active } only; a fee is rejected (400)."
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Saved }
+        '400': { description: Invalid body (for example a fee) }
+        '403': { description: Staff only }
   /api/care-centers:
     get:
       tags: [Care]

@@ -429,16 +429,16 @@
    "n": 54,
    "kind": "a",
    "label": "WELLBEING",
-   "target": "/articles/qa-test-article-about-hydration-mx6zbee3",
-   "effect": "opens /articles/qa-test-article-about-hydration-mx6zbee3 (HTTP 200)",
+   "target": "/articles/qa-test-article-about-hydration-mx77zgfk",
+   "effect": "opens /articles/qa-test-article-about-hydration-mx77zgfk (HTTP 200)",
    "verdict": "OK"
   },
   {
    "n": 55,
    "kind": "a",
    "label": "Read QA test article about hydration",
-   "target": "/articles/qa-test-article-about-hydration-mx6zbee3",
-   "effect": "opens /articles/qa-test-article-about-hydration-mx6zbee3 (HTTP 200)",
+   "target": "/articles/qa-test-article-about-hydration-mx77zgfk",
+   "effect": "opens /articles/qa-test-article-about-hydration-mx77zgfk (HTTP 200)",
    "verdict": "OK"
   },
   {

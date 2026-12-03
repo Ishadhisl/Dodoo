@@ -144,9 +144,9 @@ async function uiSignIn(email, pw, first) {
   await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#account-form')");
   await fill("#account-form input[name=email]", email); await fill("#account-form input[name=password]", pw);
   await submit("#account-form");
-  await waitFor(`document.querySelector('.account-label')?.textContent.trim()===${q(first)}`, 12000, "header shows the signed-in name");
+  await waitFor(`document.querySelector('.account-label')?.textContent.trim()===${q(first)} || location.pathname.startsWith('/admin')`, 12000, "header shows the signed-in name (staff are sent to /admin)");
 }
-async function uiSignOut() { await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#signout-button')"); await clickSel("#signout-button"); await waitFor("document.querySelector('.account-label')?.textContent.trim()==='My account'", 8000, "signed out"); }
+async function uiSignOut() { if (String(await js("location.pathname")).startsWith('/admin')) await go(SITE, 1000); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#signout-button')"); await clickSel("#signout-button"); await waitFor("document.querySelector('.account-label')?.textContent.trim()==='My account'", 8000, "signed out"); }
 
 // ================================================================ SWEEP: click every control on the landing page
 async function sweep() {
@@ -565,15 +565,17 @@ async function flows() {
   });
     await T("N6", "Normal user cannot see the Admin button", async () => { await clickSel('[data-action="account"]'); await waitModal("hello"); ok(!(await exists("#admin-button")), "Admin button visible to owner"); await closeModal();
     await go(`${SITE}/#admin`, 2000); ok(!(await modalOpen()), "/#admin opened the admin panel for a normal user"); });
-  await T("O1", "Admin: review queue → approve the listing → it appears in Adoption", async () => {
+  await T("O1", "Admin: signing in opens the dashboard → Adoption → approve the listing → it appears in Adoption", async () => {
     await uiSignOut(); await uiSignIn(E.email, pw, E.first);
-    await waitModal("waiting for review", 12000);
-    await waitFor("/Tom & Jerry/.test(document.querySelector('#review-list').innerText)", 8000, "pending listing in queue");
-    ok(await js("!!document.querySelector('#review-list .admin-photos img') && /071|\\+94/.test(document.querySelector('#review-list').innerText)"), "the review card should show the photos and the contact phone");
-    await clickSel("#review-list [data-decision='approve']"); await waitToast("published"); await closeModal();
+    await waitFor("location.pathname.startsWith('/admin')", 10000, "staff are taken to /admin after signing in");
+    await go(`${SITE}/admin/adoption`, 1500);
+    await waitFor("/Tom & Jerry/.test(document.body.innerText)", 8000, "pending listing in the queue");
+    ok(await js("(()=>{const c=[...document.querySelectorAll('[data-listing]')].find(c=>c.innerText.includes('Tom & Jerry'));return !!c&&!!c.querySelector('.adm-photos img')&&/071|\\+94/.test(c.innerText)})()"), "the review card should show the photos and the contact phone");
+    await js("[...document.querySelectorAll('[data-listing]')].find(c=>c.innerText.includes('Tom & Jerry')).querySelector('[data-decision=approve]').click();1");
+    await waitFor("(()=>{const c=[...document.querySelectorAll('[data-listing]')].find(c=>c.innerText.includes('Tom & Jerry'));return !!c&&!!c.querySelector('[data-decision=unpublish]')})()", 10000, "listing moves to Live listings");
     await go(SITE, 1500); await waitFor("/Tom & Jerry/.test(document.querySelector('#adoption-grid').innerText)", 8000, "Tom & Jerry card on home page");
   });
-  await T("O2", "Admin: add a care center (open 24 hours) → found by city search", async () => {
+    await T("O2", "Admin: add a care center (open 24 hours) → found by city search", async () => {
     await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#care-form')");
     const f = { name: "QA Kurunegala Pet Clinic", address: "12 Test Road, Kurunegala", city: "Kurunegala", phone: "+94 37 000 0000", services: "Check-ups", latitude: "7.4863", longitude: "80.3647" };
     for (const [k, v] of Object.entries(f)) await fill(`#care-form [name=${k}]`, v);
@@ -639,7 +641,7 @@ async function flows() {
     const orders = psql(`SELECT count(*)||':'||max(o.status) FROM "Order" o JOIN "User" u ON u.id=o."userId" WHERE u.email='${B.email}'`); ok(/^1:PENDING/.test(orders), `orders: ${orders}`);
   });
   await T("Q2", "My orders lists the pending order; sign out works", async () => {
-    await go(SITE, 1200); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#orders-button')"); await clickSel("#orders-button"); await waitFor("/waiting for payment/i.test(document.querySelector('#orders-list')?.innerText||'') && /Not paid yet/i.test(document.querySelector('#orders-list')?.innerText||'')");
+    await go(SITE, 1200); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#orders-button')"); await clickSel("#orders-button"); await waitFor("!!document.querySelector('.unpaid-group')", 8000, "the Unpaid / cancelled group"); await js("document.querySelectorAll('.unpaid-group').forEach(d=>d.open=true);1"); await waitFor("/waiting for payment/i.test(document.querySelector('#orders-list')?.innerText||'') && /Not paid\\. Nothing was charged by Dodoo/i.test(document.querySelector('#orders-list')?.innerText||'')");
     await closeModal(); await uiSignOut();
   });
 }
@@ -666,10 +668,10 @@ async function petsAdoptionFlows() {
   const AD = { name: "Admin Pa", email: `qa-pa-admin-${RUN}@example.test`, first: "Admin" };
   const QA_DB = "postgresql://dodoo:dodoo_local_only@localhost:5433/dodoo_qa?schema=public";
   const simulate = (orderId, status = "2") => execFileSync("node", ["scripts/simulate-payhere-notify.mjs", orderId, status], { encoding: "utf8", env: { ...process.env, PAYHERE_MERCHANT_ID: "1200001", PAYHERE_MERCHANT_SECRET: "qa-made-up-merchant-secret", DATABASE_URL: QA_DB, BASE_URL: SITE } });
-  const hook = () => js("window.__reqs=[];const of=window.fetch;window.fetch=(u,o)=>{window.__reqs.push(((o&&o.method)||'GET')+' '+u);return of(u,o)};1");
+  const hook = () => js("(()=>{window.__reqs=[];if(!window.__fetchHooked){window.__fetchHooked=true;const orig=window.fetch;window.fetch=(u,o)=>{window.__reqs.push(((o&&o.method)||'GET')+' '+u);return orig(u,o)}}return 1})()");
   const reqs = (re) => js(`window.__reqs.filter(r=>${re}.test(r)).length`);
   const photo = (n, c) => makePhoto(n, c);
-  const markCard = async (list, name) => { await js("document.querySelectorAll('[data-pa-target]').forEach(e=>e.removeAttribute('data-pa-target'));1"); ok(await js(`(()=>{const c=[...document.querySelectorAll('${list} .admin-listing')].find(c=>c.innerText.includes(${q(name)}));if(!c)return false;c.setAttribute('data-pa-target','1');return true})()`), `no admin card for ${name} in ${list}`); };
+  const markCard = async (name) => { await js("document.querySelectorAll('[data-pa-target]').forEach(e=>e.removeAttribute('data-pa-target'));1"); ok(await js(`(()=>{const c=[...document.querySelectorAll('[data-listing]')].find(c=>c.innerText.includes(${q(name)}));if(!c)return false;c.setAttribute('data-pa-target','1');return true})()`), `no admin card for ${name}`); };
   const noBrokenImages = () => js("[...document.images].filter(i=>i.complete&&i.naturalWidth===0).length");
 
   await T("PA0", "Set up: three accounts (owner, buyer, admin) and a shop product", async () => {
@@ -742,28 +744,31 @@ async function petsAdoptionFlows() {
     await submit("#rehome-form"); await waitModal("waiting for review", 15000); await shot("PA7-my-listings"); await closeModal();
     await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===0", 6000, "Pabruno must not appear in My pets");
   });
-  await T("PA8", "Admin: reject needs a reason (inline, no request); then reject with a reason; owner sees why", async () => {
-    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first); await waitModal("waiting for review", 12000); await hook();
-    await waitFor("/Pabruno/.test(document.querySelector('#review-list').innerText)", 8000, "Pabruno in the queue"); await markCard("#review-list", "Pabruno");
+  await T("PA8", "Admin dashboard: reject needs a reason (inline, no request); then reject with a reason; owner sees why", async () => {
+    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first);
+    await waitFor("location.pathname.startsWith('/admin')", 10000, "staff are taken to /admin after signing in");
+    await go(`${SITE}/admin/adoption`, 1500); await hook();
+    await waitFor("/Pabruno/.test(document.body.innerText)", 8000, "Pabruno in the queue"); await markCard("Pabruno");
     await clickSel("[data-pa-target] [data-decision='reject']");
-    ok(/reason/i.test(await text("[data-pa-target] .field-error")), "an empty reason should be refused inline");
-    ok((await reqs("/admin\\/listings\\/.*/")) === 0 || (await js("window.__reqs.filter(r=>r.startsWith('POST')).length")) === 0, "no request may be sent without a reason");
-    await fill("[data-pa-target] [data-reason]", "Please add a clearer photo of Pabruno."); await clickSel("[data-pa-target] [data-decision='reject']"); await waitToast("rejected");
-    await closeModal(); await uiSignOut(); await uiSignIn(U1.email, pw, U1.first);
+    ok(/reason/i.test(await text("[data-pa-target] .adm-err")), "an empty reason should be refused inline");
+    ok((await js("window.__reqs.filter(r=>r.startsWith('POST')).length")) === 0, "no request may be sent without a reason");
+    await fill("[data-pa-target] input", "Please add a clearer photo of Pabruno."); await clickSel("[data-pa-target] [data-decision='reject']");
+    await waitFor("!/Pabruno/.test(document.querySelector('main').innerText)", 10000, "the rejected listing leaves the page");
+    await uiSignOut(); await uiSignIn(U1.email, pw, U1.first);
     await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#inbox-button')"); await clickSel("#inbox-button");
     await waitFor("/clearer photo/.test(document.querySelector('#inbox-list')?.innerText||'')", 8000, "the owner sees the reason");
   });
-  await T("PA9", "Owner fixes and resubmits; admin approves; the card shows its real photo", async () => {
+    await T("PA9", "Owner fixes and resubmits; admin approves in the dashboard; the card shows its real photo", async () => {
     await clickText("Edit & resubmit", "document.querySelector('#modal-root')"); await waitFor("!!document.querySelector('#rehome-form')");
     await fill("#rehome-form [name=story]", "Pabruno is a gentle young dog who loves long walks, gets on well with children, and has a brand new photo."); await submit("#rehome-form"); await waitToast("review", 12000);
     await waitModal("waiting for review", 12000); await closeModal();
-    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first); await waitModal("waiting for review", 12000);
-    await waitFor("/Pabruno/.test(document.querySelector('#review-list').innerText)", 8000); await markCard("#review-list", "Pabruno"); await clickSel("[data-pa-target] [data-decision='approve']"); await waitToast("published");
-    await waitFor("/Pabruno/.test(document.querySelector('#live-list').innerText)", 8000, "Pabruno under Live listings"); await closeModal();
+    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first); await go(`${SITE}/admin/adoption`, 1500);
+    await waitFor("/Pabruno/.test(document.body.innerText)", 8000); await markCard("Pabruno"); await clickSel("[data-pa-target] [data-decision='approve']");
+    await waitFor("(()=>{const c=[...document.querySelectorAll('[data-listing]')].find(c=>c.innerText.includes('Pabruno'));return !!c&&!!c.querySelector('[data-decision=unpublish]')})()", 10000, "Pabruno under Live listings");
     await go(SITE, 1500); await waitFor("(()=>{const c=[...document.querySelectorAll('#adoption-grid .pet-card')].find(c=>/Pabruno/.test(c.innerText));const i=c&&c.querySelector('img');return !!i&&i.complete&&i.naturalWidth>0})()", 10000, "Pabruno card with a real photo");
     ok((await noBrokenImages()) === 0, "broken images on the home page");
   });
-  await T("PA10", "Adoption detail dialog at 390 px: gallery, story, Ask button; no sideways scrolling", async () => {
+    await T("PA10", "Adoption detail dialog at 390 px: gallery, story, Ask button; no sideways scrolling", async () => {
     await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
     await go(SITE, 1500); ok((await js("document.documentElement.scrollWidth <= window.innerWidth + 1")) === true, "sideways scroll on the home page at 390 px");
     await js("[...document.querySelectorAll('#adoption-grid .pet-card')].find(c=>/Pabruno/.test(c.innerText)).querySelector('.pet-name').click();1");
@@ -813,34 +818,162 @@ async function petsAdoptionFlows() {
   await T("PA15", "My orders: plain-language status; unpaid says nothing will be sent; paid shows the address", async () => {
     await uiSignOut(); await uiSignIn(U2.email, pw, U2.first); const pending = await place("pending");
     await go(SITE, 800); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#orders-button')"); await clickSel("#orders-button"); await waitFor("document.querySelectorAll('#orders-list .inbox-item').length>=3", 8000);
+    ok(await exists('#orders-list .unpaid-group summary'), 'unpaid orders should be in a collapsed Unpaid / cancelled group');
+    await js("document.querySelectorAll('.unpaid-group').forEach(d=>d.open=true);1");
     const t = await text("#orders-list");
-    ok(/waiting for payment/i.test(t) && /Not paid yet\. Nothing will be sent until payment is confirmed/.test(t), "pending text wrong: " + t.replace(/\s+/g, " ").slice(0, 300));
+    ok(/waiting for payment/i.test(t) && /Not paid\. Nothing was charged by Dodoo/.test(t), "pending text wrong: " + t.replace(/\s+/g, " ").slice(0, 300));
     ok(/paid/i.test(t) && /5 Lake Road/.test(t) && /\+94719062507/.test(t), "paid order should show the address and phone"); await shot("PA15-my-orders"); await closeModal(); return pending;
   });
-  await T("PA16", "Admin orders: only valid actions per status (an unpaid order offers no Ship), red note for stock problems, ship needs courier + tracking", async () => {
-    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first); await go(SITE, 800); await go(`${SITE}/#admin`, 2500); await waitFor("document.querySelectorAll('#order-admin [data-order-row]').length>=3", 10000, "order cards");
-    const rows = await js(`[...document.querySelectorAll('#order-admin [data-order-row]')].map(r=>({id:r.dataset.orderRow,buttons:[...r.querySelectorAll('[data-o-move]')].map(b=>b.dataset.oMove)}))`);
-    const rowOf = (id) => rows.find((r) => r.id === id);
-    ok(rowOf(orderIds.pending) && !rowOf(orderIds.pending).buttons.includes("SHIPPED") && !rowOf(orderIds.pending).buttons.includes("PROCESSING"), "an unpaid order must not offer Ship or Process");
-    ok(rowOf(orderIds.paid).buttons.includes("PROCESSING") && !rowOf(orderIds.paid).buttons.includes("SHIPPED"), "a paid order offers Start processing, not Ship");
-    // stock problem note
-    psql(`UPDATE "Order" SET "attentionNote"='Paid after stock ran out: PA Chew Toy' WHERE id='${orderIds.paid}'`);
-    await go(SITE, 800); await go(`${SITE}/#admin`, 2500); await waitFor("document.querySelectorAll('#order-admin [data-order-row]').length>=3", 10000);
-    ok(await js(`!!document.querySelector('[data-order-row="${orderIds.paid}"] .reject-note') && /ran out/.test(document.querySelector('[data-order-row="${orderIds.paid}"] .reject-note').innerText)`), "attention note should be visible on the order card");
-    const row = `#order-admin [data-order-row="${orderIds.paid}"]`;
-    await clickSel(`${row} [data-o-move="PROCESSING"]`); await waitToast("processing", 10000); await waitFor(`!!document.querySelector('${row} [data-o-move="SHIPPED"]')`, 8000, "Ship offered after processing");
-    ok(!(await exists(`${row} .reject-note`)), "the note should be cleared by moving the order on");
-    await clickSel(`${row} [data-o-move="SHIPPED"]`); await clickSel(`${row} [data-o-ship-confirm]`);
-    ok(/courier/i.test(await text(`${row} .o-ship .field-error`)), "courier is required inline");
-    await fill(`${row} [name=carrier]`, "Domex"); await clickSel(`${row} [data-o-ship-confirm]`); ok(/tracking/i.test(await js(`document.querySelectorAll('${row} .o-ship .field-error')[1].innerText`)), "tracking number is required inline");
-    await fill(`${row} [name=trackingNumber]`, "DX1234567"); await clickSel(`${row} [data-o-ship-confirm]`); await waitToast("shipped", 10000);
-    await waitFor(`!!document.querySelector('${row} [data-o-move="DELIVERED"]')`, 8000, "Delivered offered after shipping"); await shot("PA16-admin-orders");
-    await clickSel(`${row} [data-o-move="DELIVERED"]`); await waitToast("delivered", 10000); await closeModal();
+  await T("PA16", "Dashboard order page: only valid actions per status (an unpaid order offers no Ship), red note for stock problems, ship needs courier + tracking", async () => {
+    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first);
+    const open = async (id) => { await go(`${SITE}/admin/orders/${id}`, 1200); await waitFor("!!document.querySelector('main h1')", 8000); };
+    const moves = () => js("[...document.querySelectorAll('[data-move]')].map(b=>b.dataset.move)");
+    await open(orderIds.pending);
+    const pm = await moves();
+    ok(!pm.includes("SHIPPED") && !pm.includes("PROCESSING") && !pm.includes("DELIVERED") && pm.includes("CANCELLED"), "an unpaid order must offer only Cancel: " + pm.join(","));
+    await open(orderIds.paid);
+    const m1 = await moves(); ok(m1.includes("PROCESSING") && !m1.includes("SHIPPED"), "a paid order offers Start packing, not Ship: " + m1.join(","));
+    psql(`UPDATE "Order" SET "attentionNote"='Paid but out of stock: PA Chew Toy. Contact the customer or refund.' WHERE id='${orderIds.paid}'`);
+    await open(orderIds.paid); ok(/out of stock/.test(await text(".adm-attn")), "the attention note should be visible in red on the order page");
+    await clickSel("[data-move='PROCESSING']"); await waitFor("!!document.querySelector(\"[data-move='SHIPPED']\")", 10000, "Ship offered after packing");
+    ok(!(await exists(".adm-attn")), "the note should be cleared by moving the order on");
+    await clickSel("[data-move='SHIPPED']"); await waitFor("!!document.querySelector('form[aria-label=\"Ship this order\"]')");
+    await submit('form[aria-label="Ship this order"]'); ok(/courier/i.test(await text("#err-carrier")), "courier is required inline");
+    await fill("input[name=carrier]", "Domex"); await submit('form[aria-label="Ship this order"]'); ok(/tracking/i.test(await text("#err-tracking")), "tracking number is required inline");
+    await fill("input[name=trackingNumber]", "DX1234567"); await submit('form[aria-label="Ship this order"]');
+    await waitFor("!!document.querySelector(\"[data-move='DELIVERED']\")", 10000, "Delivered offered after shipping"); await shot("PA16-admin-order");
+    await clickSel("[data-move='DELIVERED']"); await waitFor("/delivered/i.test(document.querySelector('h1').innerText)", 10000, "status delivered");
   });
-  await T("PA17", "No console errors, exceptions or broken images across the PA flows", async () => {
+    await T("PA17", "No console errors, exceptions or broken images across the PA flows", async () => {
     await go(SITE, 1500); ok((await noBrokenImages()) === 0, "broken images on /");
     // The 404 for another user's order id (PA14) is the expected, correct answer.
     const bad = problems.filter((p) => p.step.startsWith("PA") && !(/404/.test(p.text + p.kind) && /\/api\/orders\//.test(p.text)));
+    ok(bad.length === 0, `${bad.length} browser problems: ${bad.slice(0, 3).map((p) => `${p.step}: ${p.kind} ${p.text}`).join(" | ")}`);
+  });
+
+  // ================================================================ PB: stock after payment, free delivery, the admin dashboard
+  const PBLOW = `qa-pb-low-${RUN}`, PBOUT = `qa-pb-out-${RUN}`, PAPROD = `qa-pa-prod-${RUN}`;
+  const cardIndex = (name) => js(`[...document.querySelectorAll('#product-grid .product-card')].findIndex(c=>c.innerText.includes(${q(name)}))`);
+  const stockNow = (id) => Number(psql(`SELECT "stockQuantity" FROM "Product" WHERE id='${id}'`));
+  await T("PB0", "Shop set-up: a normal product, one with 3 left, one sold out; every other product hidden", async () => {
+    psql(`UPDATE "Product" SET "isPublished"=false WHERE id NOT LIKE 'qa-pa-prod-%'`);
+    psql(`INSERT INTO "Product" (id, slug, name, description, category, currency, "priceMinor", "stockQuantity", "isPublished", "updatedAt") VALUES ('${PBLOW}','${PBLOW}','PB Low Treat','Only a few left','Food','LKR',90000,3,true,now()), ('${PBOUT}','${PBOUT}','PB Sold Out Bed','Gone for now','Beds','LKR',500000,0,true,now())`);
+  });
+  await T("PB1", "Product cards: 'Only 3 left' at low stock; a sold-out card cannot be added to the bag", async () => {
+    await uiSignOut().catch(() => {}); await go(SITE, 1500);
+    const low = await cardIndex("PB Low Treat"), out = await cardIndex("PB Sold Out Bed");
+    ok(low >= 0 && out >= 0, "the new products should be on the page");
+    ok(/Only 3 left/.test(await js(`document.querySelectorAll('#product-grid .product-card')[${low}].innerText`)), "low-stock note missing");
+    ok(/Out of stock/.test(await js(`document.querySelectorAll('#product-grid .product-card')[${out}].innerText`)) && (await js(`document.querySelectorAll('#product-grid .product-card')[${out}].querySelector('.add-button').disabled`)), "the sold-out card should say so and have its Add button disabled");
+    ok(!/Only \d+ left/.test(await js(`document.querySelectorAll('#product-grid .product-card')[${await cardIndex("PA Chew Toy")}].innerText`)), "a product with plenty of stock shows no note");
+    // the bag is clamped to the stock
+    await js("localStorage.clear();1"); await go(SITE, 1000);
+    for (let i = 0; i < 5; i++) await js(`document.querySelectorAll('#product-grid .product-card')[${await cardIndex("PB Low Treat")}].querySelector('.add-button').click();1`);
+    ok((await js("JSON.parse(localStorage.getItem('dodoo-cart')||'[]')[0].qty")) === 3, "the bag must not hold more than the 3 in stock");
+  });
+  await T("PB2", "Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag", async () => {
+    await uiSignIn(U2.email, pw, U2.first); await js("localStorage.clear();1"); await go(SITE, 1200);
+    ok(JSON.parse(await js("document.querySelector('#dodoo-data').textContent")).appOrigin === SITE, "the page tells the browser which address the shop must be opened at (PayHere ties its secret to it)");
+    const stockBefore = stockNow(PAPROD);
+    await js(`document.querySelectorAll('#product-grid .product-card')[${await cardIndex("PA Chew Toy")}].querySelector('.add-button').click();1`);
+    await clickSel('[data-action="cart"]'); await waitModal("little finds");
+    ok(/Free delivery all over Sri Lanka/.test(await modalText()) && !/fee is added/i.test(await modalText()), "the bag should say delivery is free");
+    await clickSel("#checkout-button"); await waitFor("!!document.querySelector('#checkout-form')");
+    const t = await modalText();
+    ok(/Delivery\s*Free/i.test(t.replace(/\n/g, " ")) && !/30 minutes/.test(t) && /stock is confirmed when your payment is received/i.test(t), "checkout should show free delivery and the new stock sentence: " + t.replace(/\s+/g, " ").slice(0, 160));
+    for (const [k, v] of Object.entries({ firstName: "Bimal", lastName: "Perera", phone: "071 906 2507", address: "5 Lake Road", city: "Galle" })) await fill(`#checkout-form [name=${k}]`, v);
+    await js("const d=document.querySelector('#checkout-form [name=district]');d.value='Galle';d.dispatchEvent(new Event('change',{bubbles:true}));1");
+    navRequests.length = 0; await submit("#checkout-form"); await sleep(3000);
+    ok(navRequests.some((u) => /payhere\.lk/.test(u)), "the browser should be sent to PayHere");
+    const row = psql(`SELECT status||':'||"shippingMinor"||':'||"stockReserved" FROM "Order" o JOIN "User" u ON u.id=o."userId" WHERE u.email='${U2.email}' ORDER BY o."createdAt" DESC LIMIT 1`);
+    ok(row === "PENDING:0:false", "the new order should be PENDING, shipping 0, nothing reserved: " + row);
+    ok(stockNow(PAPROD) === stockBefore, "stock must be unchanged after pressing Pay without paying");
+    await go(SITE, 1200);   // came back without paying (closed the PayHere tab)
+    ok((await js("JSON.parse(localStorage.getItem('dodoo-cart')||'[]').length")) === 1, "the item must still be in the bag");
+  });
+  await T("PB3", "Checkout flags a bag line that just ran out; Pay stays off until it is fixed", async () => {
+    await js("localStorage.clear();1"); await go(SITE, 1200);
+    psql(`UPDATE "Product" SET "stockQuantity"=3 WHERE id='${PBLOW}'`);
+    await js(`document.querySelectorAll('#product-grid .product-card')[${await cardIndex("PB Low Treat")}].querySelector('.add-button').click();1`);
+    await js(`document.querySelectorAll('#product-grid .product-card')[${await cardIndex("PB Low Treat")}].querySelector('.add-button').click();1`);
+    await clickSel('[data-action="cart"]'); await waitModal("little finds");
+    psql(`UPDATE "Product" SET "stockQuantity"=1 WHERE id='${PBLOW}'`);            // someone else bought two while the bag was open
+    await clickSel("#checkout-button"); await waitFor("!!document.querySelector('.bag-issues')", 8000, "the bag-check panel");
+    ok(/only 1 left/i.test(await text(".bag-issues")) && (await js("document.querySelector('#checkout-form button[type=submit]').disabled")), "the line should be flagged and Pay disabled");
+    await shot("PB3-bag-issue");
+    await clickSel("[data-fix]"); await waitFor("!document.querySelector('.bag-issues') && !!document.querySelector('#checkout-form')", 8000, "fixed");
+    ok(!(await js("document.querySelector('#checkout-form button[type=submit]').disabled")) && (await js("JSON.parse(localStorage.getItem('dodoo-cart'))[0].qty")) === 1, "after 'Use 1' Pay is enabled and the quantity is 1");
+    psql(`UPDATE "Product" SET "stockQuantity"=3 WHERE id='${PBLOW}'`); await closeModal();
+  });
+
+  const noOverflow = () => js("document.documentElement.scrollWidth <= window.innerWidth + 1");
+  await T("PB4", "Admin dashboard at 1280 px: sidebar, income cards, chart with a numbers table, every section opens", async () => {
+    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first);
+    await go(`${SITE}/admin`, 1500);
+    ok(await js("document.querySelectorAll('.adm-nav a').length>=7"), "sidebar links missing");
+    ok(["income-today", "income-week", "income-month", "income-all"].every((k) => true) && (await js("['income-today','income-week','income-month','income-all'].every(k=>/LKR/.test(document.querySelector('[data-stat='+k+']')?.innerText||''))")), "income cards should show LKR amounts");
+    ok(/Income = total of orders/.test(await text(".adm-sub")), "the income definition must be written on the page");
+    ok((await js("document.querySelectorAll('.adm-chart svg rect').length")) === 30 && (await exists("details table")), "30-bar chart and a numbers table expected");
+    ok(await noOverflow(), "sideways scroll on Overview at 1280");
+    await shot("PB4-overview-1280");
+    for (const [href, h1] of [["/admin/orders", /Orders/], ["/admin/products", /Products/], ["/admin/adoption", /Adoption/], ["/admin/messages", /Messages/], ["/admin/delivery", /Delivery/]]) {
+      await go(`${SITE}${href}`, 1000); ok(h1.test(await text("main h1")) && (await noOverflow()), `${href} should open without sideways scroll`);
+    }
+    ok((await js("document.querySelector('.adm-nav a[aria-current=page]')?.innerText")) === "Delivery", "the current section should be marked in the nav");
+  });
+  await T("PB5", "Admin dashboard at 390 px: top tab bar scrolls inside itself, no sideways page scroll, 44 px buttons", async () => {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    for (const href of ["/admin", "/admin/orders", "/admin/products", "/admin/adoption", "/admin/messages", "/admin/delivery", `/admin/orders/${orderIds.paid}`]) {
+      await go(`${SITE}${href}`, 900); ok(await noOverflow(), `${href}: the page scrolls sideways at 390 px`);
+      const small = await js("[...document.querySelectorAll('main button, main .adm-btn, .adm-nav a')].filter(e=>e.offsetParent!==null&&e.getBoundingClientRect().height<43.5).length");
+      ok(small === 0, `${href}: ${small} buttons/links are shorter than 44 px`);
+    }
+    await go(`${SITE}/admin`, 900); ok((await js("getComputedStyle(document.querySelector('.adm-nav')).flexDirection")) === "row", "the nav should be a horizontal tab bar on a phone");
+    await shot("PB5-overview-390"); await go(`${SITE}/admin/orders`, 900); await shot("PB5-orders-390");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  });
+  await T("PB6", "Orders: real orders by default, unpaid under 'Unpaid', search and CSV link", async () => {
+    await go(`${SITE}/admin/orders`, 1200);
+    const body = await text("main");
+    ok(body.includes(orderIds.paid.slice(-8).toUpperCase()) && !body.includes(orderIds.pending.slice(-8).toUpperCase()), "the default list shows real orders only");
+    await go(`${SITE}/admin/orders?view=unpaid`, 1000);
+    ok((await text("main")).includes(orderIds.pending.slice(-8).toUpperCase()), "the Unpaid view shows the unpaid order");
+    await go(`${SITE}/admin/orders`, 1000);
+    await fill("input[name=q]", orderIds.paid.slice(-8)); await js("document.querySelector('form[aria-label=\"Filter orders\"]').requestSubmit();1"); await sleep(1500);
+    ok(/q=/.test(await js("location.search")) && (await text("main")).includes(orderIds.paid.slice(-8).toUpperCase()), "search by order number");
+    ok(/^\/api\/admin\/orders\/export/.test(await js("new URL(document.querySelector('a[download]').href).pathname+new URL(document.querySelector('a[download]').href).search")) || (await js("document.querySelector('a[download]').getAttribute('href')")).startsWith("/api/admin/orders/export"), "Export CSV link");
+  });
+  await T("PB7", "Products: inline validation sends no request; a valid stock edit is saved; low stock is highlighted", async () => {
+    await go(`${SITE}/admin/products`, 1500); await hook();
+    ok(await exists("tr.low"), "a low-stock row should be highlighted");
+    const row = `tr[data-product="${PBLOW}"]`;
+    await fill(`${row} input[aria-label="Price of PB Low Treat"]`, "abc"); await clickSel(`${row} [data-save]`);
+    ok(/price/i.test(await text(`${row} .adm-err`)), "a bad price should be refused inline");
+    await fill(`${row} input[aria-label="Stock of PB Low Treat"]`, "-1"); await clickSel(`${row} [data-save]`);
+    ok(await js(`[...document.querySelectorAll('${row} .adm-err')].some(e=>/whole number/i.test(e.innerText))`), "a negative stock should be refused inline");
+    ok((await reqs("/PATCH/")) === 0, "no request may be sent while the numbers are invalid");
+    await fill(`${row} input[aria-label="Price of PB Low Treat"]`, "950.00"); await fill(`${row} input[aria-label="Stock of PB Low Treat"]`, "7"); await clickSel(`${row} [data-save]`);
+    await sleep(1500);
+    ok(stockNow(PBLOW) === 7 && psql(`SELECT "priceMinor" FROM "Product" WHERE id='${PBLOW}'`) === "95000", "the new stock and price should be saved");
+    await js("[...document.querySelectorAll('main .adm-actions button')].find(b=>/Add a product/.test(b.innerText)).click();1");
+    await waitFor("!!document.querySelector('form[aria-label=\"Add a product\"]')"); await hook();
+    await submit('form[aria-label="Add a product"]');
+    ok(/3 characters/.test(await text("#perr-name")) && /price/i.test(await text("#perr-price")) && (await reqs("/POST/")) === 0, "an empty product form shows inline errors and sends nothing");
+  });
+  await T("PB8", "Messages (mark done) and Delivery (district off / on)", async () => {
+    psql(`INSERT INTO "ContactMessage" (id, name, email, topic, message) VALUES ('qa-pb-msg-${RUN}','Pb Person','pb@example.test','Order','Where is my parcel ${RUN}, please?')`);
+    await go(`${SITE}/admin/messages`, 1200); ok(new RegExp("Where is my parcel " + RUN).test(await text("main")), "the message should be listed");
+    await clickSel(`[data-resolve="qa-pb-msg-${RUN}"]`); await waitFor(`!document.querySelector('main').innerText.includes('Where is my parcel ${RUN}')`, 8000, "message gone after Mark as done");
+    ok(psql(`SELECT "resolvedAt" IS NOT NULL FROM "ContactMessage" WHERE id='qa-pb-msg-${RUN}'`) === "t", "resolvedAt should be set");
+    await go(`${SITE}/admin/delivery`, 1200);
+    ok(/Free/.test(await text("main")) && !/LKR/.test(await text("main")), "no fees on the delivery page");
+    await clickSel('[data-district="Kandy"]'); await waitFor("document.querySelector('[data-district=Kandy]').innerText==='Not delivering'", 8000);
+    ok(psql(`SELECT active FROM "DeliveryRate" WHERE district='Kandy'`) === "f", "Kandy should be switched off");
+    await clickSel('[data-district="Kandy"]'); await waitFor("document.querySelector('[data-district=Kandy]').innerText==='We deliver here'", 8000);
+  });
+  await T("PB9", "No console errors, exceptions or broken images across the PB flows", async () => {
+    await go(SITE, 1500); ok((await noBrokenImages()) === 0, "broken images on /");
+    const bad = problems.filter((p) => p.step.startsWith("PB") && !(/40[134]/.test(p.text + p.kind) && /\/api\//.test(p.text)) && !/net-failed/.test(p.kind) && !/Bootstrap/.test(p.text));   // the PayHere page's own scripts (blocked in the test) complain about jQuery
     ok(bad.length === 0, `${bad.length} browser problems: ${bad.slice(0, 3).map((p) => `${p.step}: ${p.kind} ${p.text}`).join(" | ")}`);
   });
 }

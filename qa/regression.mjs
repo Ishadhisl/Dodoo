@@ -324,9 +324,9 @@ const listC = await (async () => {
   const before = await stockOf(product.id);
   const o = await D.c.post("/api/orders", orderBody(2, { district: "Kandy" }));
   const f = o.json?.data?.checkout?.fields;
-  check("REQ-2", "order uses server prices and the district's delivery fee", o.status === 201 && f.amount === ((product.priceMinor * 2 + 35000) / 100).toFixed(2) && o.json.data.shippingMinor === 35000, f?.amount);
+  check("REQ-2", "order uses server prices and FREE delivery (a district fee in the database is ignored)", o.status === 201 && f.amount === ((product.priceMinor * 2) / 100).toFixed(2) && o.json.data.shippingMinor === 0, f?.amount);
   const row = (await db.query(`SELECT "stockReserved","shippingAddress", ("expiresAt" > now() + interval '25 minutes' AND "expiresAt" < now() + interval '31 minutes') AS window FROM "Order" WHERE id=$1`, [f.order_id])).rows[0];
-  check("REQ-2", "stock reserved for 30 minutes at checkout", row.stockReserved && (await stockOf(product.id)) === before - 2 && row.window);
+  check("REQ-2", "checkout does NOT take or reserve stock (it leaves the shelf only after payment); the unpaid order has a 30-minute tidy-up window", !row.stockReserved && (await stockOf(product.id)) === before && row.window);
   check("REQ-2", "phone stored as +94 number with district", row.shippingAddress.phone === "+94771234567" && row.shippingAddress.district === "Kandy");
   check("REQ-2", "checkout hash matches PayHere's formula", f.hash === md5(f.merchant_id + f.order_id + f.amount + f.currency + md5(secret)));
   check("REQ-2", "forged payment notification rejected", (await notify(f, "2", "BADSIG")).status === 400);
@@ -339,7 +339,7 @@ const listC = await (async () => {
   await db.query(`UPDATE "Product" SET "stockQuantity"=1 WHERE id=$1`, [last.id]);
   const race = await Promise.all([C.c.post("/api/orders", orderBody(1, {}, last.id)), D.c.post("/api/orders", orderBody(1, {}, last.id))]);
   const codes = race.map((r) => r.status).sort();
-  check("REQ-2", "last unit sold only once (201 + 409)", codes[0] === 201 && codes[1] === 409 && (await stockOf(last.id)) === 0, codes.join(","));
+  check("REQ-2", "two orders for the last unit can both be created (nothing is reserved); stock is untouched until someone pays", codes[0] === 201 && codes[1] === 201 && (await stockOf(last.id)) === 1, codes.join(","));
 
   // expiry: cancel unpaid order, give stock back; late payment still counts
   const winner = race.find((r) => r.status === 201).json.data.checkout.fields;
@@ -348,7 +348,7 @@ const listC = await (async () => {
   await db.query(`UPDATE "Order" SET "expiresAt"=now()-interval '1 minute' WHERE id=$1`, [winner.order_id]);
   const swept = await (await cron(true)).json();
   const gone = (await db.query(`SELECT status,"stockReserved" FROM "Order" WHERE id=$1`, [winner.order_id])).rows[0];
-  check("REQ-2", "expired unpaid order is cancelled and stock restored", swept.data.cancelled >= 1 && gone.status === "CANCELLED" && !gone.stockReserved && (await stockOf(last.id)) === 1, JSON.stringify(swept));
+  check("REQ-2", "expired unpaid order is cancelled; stock was never touched (still 1)", swept.data.cancelled >= 1 && gone.status === "CANCELLED" && !gone.stockReserved && (await stockOf(last.id)) === 1, JSON.stringify(swept));
   await notify(winner);
   const late = (await db.query(`SELECT status FROM "Order" WHERE id=$1`, [winner.order_id])).rows[0];
   check("REQ-2", "a late payment on an expired order is still recorded as PAID", late.status === "PAID" && (await stockOf(last.id)) === 0);

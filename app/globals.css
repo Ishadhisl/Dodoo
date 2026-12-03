@@ -263,3 +263,16 @@ button{font-family:inherit}
 .admin-photos img{width:96px;height:96px;object-fit:cover;border-radius:10px;display:block;background:#e3edcb}
 .review-reason{display:grid;gap:4px;margin:8px 0}
 .review-reason input{padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;font-family:inherit}
+
+/* ---- Shop: stock notes, bag check, unpaid orders, staff link ---- */
+.stock-note{display:block;font-size:13px;font-weight:700;color:#8a5a12}
+.stock-note.out{color:#a23c30}
+.add-button:disabled{opacity:.4;cursor:not-allowed}
+.bag-issues{background:#fff6d6;border-radius:12px;padding:10px 14px;margin:10px 0}
+.bag-issues ul{margin:6px 0 0;padding-left:18px}
+.bag-issues li{margin:4px 0}
+.unpaid-group{margin-top:10px}
+.unpaid-group>summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--muted)}
+.order-muted{opacity:.78;background:#f7f7f1}
+.admin-link{font-size:14px;font-weight:700;color:var(--green-dark);text-decoration:underline;padding:10px 6px;min-height:44px;display:inline-flex;align-items:center}
+.admin-link[hidden]{display:none}

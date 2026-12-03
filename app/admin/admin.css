@@ -1,0 +1,71 @@
+/* Dodoo admin dashboard. Uses the site's colours and fonts (variables from app/globals.css). Every class starts with adm- so nothing here touches the shop. */
+.adm{display:grid;grid-template-columns:230px minmax(0,1fr);min-height:100vh;background:#f6f7f0;color:var(--ink);font-family:var(--sans)}
+.adm *{box-sizing:border-box}
+.adm-side{background:var(--green-dark);color:#fff;padding:20px 14px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:18px}
+.adm-brand{color:#fff;font:700 24px var(--display);text-decoration:none;padding:4px 10px}
+.adm-brand small{display:block;font:600 12px var(--sans);opacity:.7;letter-spacing:.08em}
+.adm-nav{display:flex;flex-direction:column;gap:4px}
+.adm-nav a{color:#e6efd2;text-decoration:none;padding:12px 14px;border-radius:10px;min-height:44px;display:flex;align-items:center;font-weight:600}
+.adm-nav a:hover{background:rgba(255,255,255,.1)}
+.adm-nav a[aria-current="page"]{background:var(--green);color:var(--green-dark)}
+.adm-user{margin-top:auto;font-size:13px;opacity:.8;padding:0 10px}
+.adm-main{padding:26px clamp(14px,3vw,40px) 60px;min-width:0}
+.adm-main h1{font:700 30px var(--display);margin:0 0 6px;letter-spacing:-.03em}
+.adm-main h2{font:700 20px var(--display);margin:30px 0 10px}
+.adm-sub{color:var(--muted);margin:0 0 20px;font-size:15px}
+.adm-small{font-size:13px;color:var(--muted)}
+.adm-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin:14px 0}
+.adm-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}
+.adm-card h3{margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.adm-card .adm-num{font:700 26px var(--display);letter-spacing:-.02em}
+.adm-card .adm-num.warn{color:#a23c30}
+.adm-card a{color:var(--green-dark);font-weight:700}
+.adm-card ul{margin:6px 0 0;padding-left:18px}
+.adm-chart{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;overflow-x:auto}
+.adm-chart svg{display:block;width:100%;min-width:560px;height:auto}
+.adm-bar{fill:var(--green-dark)}
+.adm-bar.zero{fill:#d8dccb}
+.adm-axis{font:12px var(--sans);fill:#53594e}
+.adm-tablewrap{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:16px;margin:10px 0}
+.adm-table{border-collapse:collapse;width:100%;min-width:640px;font-size:15px}
+.adm-table caption{text-align:left;padding:12px 14px;font-weight:700;color:var(--muted)}
+.adm-table th,.adm-table td{padding:10px 12px;text-align:left;border-top:1px solid #eef0e6;vertical-align:middle}
+.adm-table th{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);background:#fafbf6}
+.adm-table td.num,.adm-table th.num{text-align:right;font-variant-numeric:tabular-nums}
+.adm-table tr.low td{background:#fff6d6}
+.adm-table tr.out td{background:#fbe9e6}
+.adm-table img{width:44px;height:44px;border-radius:8px;object-fit:cover;display:block;background:#e3edcb}
+.adm-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--green-dark);background:#fff;color:var(--green-dark);font:700 15px var(--sans);cursor:pointer;text-decoration:none}
+.adm-btn.dark{background:var(--green-dark);color:#fff}
+.adm-btn.danger{border-color:#d9a79f;color:#7b2a20}
+.adm-btn:disabled{opacity:.5;cursor:not-allowed}
+.adm-btn.confirm{background:#a23c30;color:#fff;border-color:#a23c30}
+.adm-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;margin:10px 0}
+.adm-filters label{display:grid;gap:4px;font-size:13px;font-weight:700;color:var(--muted)}
+.adm-filters input,.adm-filters select,.adm-field input,.adm-field select,.adm-field textarea{font:16px var(--sans);padding:10px 12px;border:1px solid #cfd4c2;border-radius:10px;min-height:44px;background:#fff;color:var(--ink);max-width:100%}
+.adm-field{display:grid;gap:4px;font-size:14px;font-weight:700}
+.adm-field .adm-err{color:#a23c30;font-size:14px;font-weight:600}
+.adm-field .adm-err:empty{display:none}
+.adm-field [aria-invalid="true"]{border-color:#a23c30;outline:2px solid rgba(162,60,48,.25)}
+.adm-form{display:grid;gap:12px;max-width:560px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin:10px 0}
+.adm-status{display:inline-block;padding:3px 10px;border-radius:99px;background:#e6efd2;font-size:13px;font-weight:700;text-transform:capitalize}
+.adm-status.paid,.adm-status.processing{background:#d9e8ad}.adm-status.shipped{background:#cfe6f2}.adm-status.delivered{background:#bfe3c6}
+.adm-status.pending{background:#f4e69d}.adm-status.cancelled{background:#e5e5de}.adm-status.refunded{background:#e5dfef}
+.adm-attn{background:#fbe9e6;border-radius:10px;padding:10px 12px;color:#7b2a20;margin:10px 0;font-weight:600}
+.adm-detail{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+.adm-pager{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.adm-actions{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0;align-items:flex-start}
+.adm-photos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.adm-photos img{width:96px;height:96px;object-fit:cover;border-radius:10px;background:#e3edcb}
+.adm-listing{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;margin:12px 0}
+.adm-skip{position:absolute;left:-999px}.adm-skip:focus{left:10px;top:10px;background:#fff;padding:10px;z-index:10}
+@media(max-width:800px){
+  .adm{grid-template-columns:1fr}
+  .adm-side{position:static;height:auto;padding:10px;flex-direction:row;align-items:center;gap:8px;overflow:hidden}
+  .adm-brand{padding:0 6px;font-size:20px;flex:none}.adm-brand small{display:none}
+  .adm-nav{flex-direction:row;overflow-x:auto;flex:1;gap:4px;-webkit-overflow-scrolling:touch}
+  .adm-nav a{white-space:nowrap;padding:10px 14px}
+  .adm-user{display:none}
+  .adm-main{padding:18px 14px 50px}
+  .adm-main h1{font-size:24px}
+}

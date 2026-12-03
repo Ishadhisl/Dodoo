@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { currentStaff, jsonError, staffDenied } from "@/lib/http";
 import { escapeHtml, sendEmail } from "@/lib/email";
-import { ORDER_MOVES, releaseReservedStock, type OrderStatusName } from "@/lib/orders";
+import { ORDER_MOVES, releaseReservedStock, sendDeliveredEmail, type OrderStatusName } from "@/lib/orders";
 
 export const runtime = "nodejs";
 
@@ -49,5 +49,6 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   if (next === "SHIPPED") {
     await sendEmail(order.user.email, `Your Dodoo order ${id.slice(-8).toUpperCase()} is on its way`, `<p>Hi ${escapeHtml(order.user.name)}, your order has shipped.</p><p>Courier: <strong>${escapeHtml(carrier!)}</strong><br>Tracking number: <strong>${escapeHtml(trackingNumber!)}</strong></p>`).catch(() => undefined);
   }
+  if (next === "DELIVERED") await sendDeliveredEmail(id).catch(() => undefined);
   return NextResponse.json({ data: { id, status: next } });
 }

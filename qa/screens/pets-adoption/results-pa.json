@@ -4,31 +4,31 @@
    "id": "PA0",
    "title": "Set up: three accounts (owner, buyer, admin) and a shop product",
    "status": "PASS",
-   "ms": 16420
+   "ms": 14524
   },
   {
    "id": "PA1",
    "title": "Add-pet form: empty submit shows inline errors, focuses the first field, sends no request",
    "status": "PASS",
-   "ms": 5311
+   "ms": 4989
   },
   {
    "id": "PA2",
    "title": "Add a pet with 2 photos (preview, counter), see it with its photo on the dashboard",
    "status": "PASS",
-   "ms": 1443
+   "ms": 1574
   },
   {
    "id": "PA3",
    "title": "Edit the details of a pet (all fields) from its profile",
    "status": "PASS",
-   "ms": 2283
+   "ms": 2258
   },
   {
    "id": "PA4",
    "title": "Remove one photo of the pet (two taps)",
    "status": "PASS",
-   "ms": 1287
+   "ms": 1140
   },
   {
    "id": "PA5",
@@ -40,73 +40,133 @@
    "id": "PA6",
    "title": "Signed-out 'Rehome a pet' asks to sign in and returns to the form",
    "status": "PASS",
-   "ms": 2587
+   "ms": 2311
   },
   {
    "id": "PA7",
    "title": "Rehome: valid submit with photo; the animal is NOT in My pets; status visible in My listings",
    "status": "PASS",
-   "ms": 1617
+   "ms": 1149
   },
   {
    "id": "PA8",
-   "title": "Admin: reject needs a reason (inline, no request); then reject with a reason; owner sees why",
+   "title": "Admin dashboard: reject needs a reason (inline, no request); then reject with a reason; owner sees why",
    "status": "PASS",
-   "ms": 6434
+   "ms": 8555
   },
   {
    "id": "PA9",
-   "title": "Owner fixes and resubmits; admin approves; the card shows its real photo",
+   "title": "Owner fixes and resubmits; admin approves in the dashboard; the card shows its real photo",
    "status": "PASS",
-   "ms": 5784
+   "ms": 6891
   },
   {
    "id": "PA10",
    "title": "Adoption detail dialog at 390 px: gallery, story, Ask button; no sideways scrolling",
    "status": "PASS",
-   "ms": 3108
+   "ms": 2592
   },
   {
    "id": "PA11",
    "title": "Return from PayHere with an EMPTY localStorage: paid order shows Paid, empties the bag, cleans the URL",
    "status": "PASS",
-   "ms": 4808
+   "ms": 4470
   },
   {
    "id": "PA12",
    "title": "A failed payment keeps the bag and says so",
    "status": "PASS",
-   "ms": 3036
+   "ms": 3152
   },
   {
    "id": "PA13",
    "title": "Signed-out return asks to sign in, keeps the parameter, then shows the status",
    "status": "PASS",
-   "ms": 2562
+   "ms": 2275
   },
   {
    "id": "PA14",
    "title": "A different signed-in user cannot see someone else's order status",
    "status": "PASS",
-   "ms": 3960
+   "ms": 3708
   },
   {
    "id": "PA15",
    "title": "My orders: plain-language status; unpaid says nothing will be sent; paid shows the address",
    "status": "PASS",
-   "ms": 4779
+   "ms": 4643
   },
   {
    "id": "PA16",
-   "title": "Admin orders: only valid actions per status (an unpaid order offers no Ship), red note for stock problems, ship needs courier + tracking",
+   "title": "Dashboard order page: only valid actions per status (an unpaid order offers no Ship), red note for stock problems, ship needs courier + tracking",
    "status": "PASS",
-   "ms": 12271
+   "ms": 8129
   },
   {
    "id": "PA17",
    "title": "No console errors, exceptions or broken images across the PA flows",
    "status": "PASS",
-   "ms": 1884
+   "ms": 1875
+  },
+  {
+   "id": "PB0",
+   "title": "Shop set-up: a normal product, one with 3 left, one sold out; every other product hidden",
+   "status": "PASS",
+   "ms": 231
+  },
+  {
+   "id": "PB1",
+   "title": "Product cards: 'Only 3 left' at low stock; a sold-out card cannot be added to the bag",
+   "status": "PASS",
+   "ms": 3435
+  },
+  {
+   "id": "PB2",
+   "title": "Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "status": "PASS",
+   "ms": 9708
+  },
+  {
+   "id": "PB3",
+   "title": "Checkout flags a bag line that just ran out; Pay stays off until it is fixed",
+   "status": "PASS",
+   "ms": 4406
+  },
+  {
+   "id": "PB4",
+   "title": "Admin dashboard at 1280 px: sidebar, income cards, chart with a numbers table, every section opens",
+   "status": "PASS",
+   "ms": 12266
+  },
+  {
+   "id": "PB5",
+   "title": "Admin dashboard at 390 px: top tab bar scrolls inside itself, no sideways page scroll, 44 px buttons",
+   "status": "PASS",
+   "ms": 11676
+  },
+  {
+   "id": "PB6",
+   "title": "Orders: real orders by default, unpaid under 'Unpaid', search and CSV link",
+   "status": "PASS",
+   "ms": 5846
+  },
+  {
+   "id": "PB7",
+   "title": "Products: inline validation sends no request; a valid stock edit is saved; low stock is highlighted",
+   "status": "PASS",
+   "ms": 3665
+  },
+  {
+   "id": "PB8",
+   "title": "Messages (mark done) and Delivery (district off / on)",
+   "status": "PASS",
+   "ms": 4088
+  },
+  {
+   "id": "PB9",
+   "title": "No console errors, exceptions or broken images across the PB flows",
+   "status": "PASS",
+   "ms": 1857
   }
  ],
  "sweepRows": [],
@@ -114,34 +174,109 @@
   {
    "step": "PA14 A different signed-in user cannot see someone else's order status",
    "kind": "http404",
-   "text": "/api/orders/cmx6zlux10060oww9nknqsfpa"
+   "text": "/api/orders/cmx792sxo007vdow9w0wc1y52"
   },
   {
    "step": "PA14 A different signed-in user cannot see someone else's order status",
    "kind": "log.error",
-   "text": "Failed to load resource: the server responded with a status of 404 (Not Found) http://localhost:3100/api/orders/cmx6zlux10060oww9nknqsfpa"
+   "text": "Failed to load resource: the server responded with a status of 404 (Not Found) http://localhost:3100/api/orders/cmx792sxo007vdow9w0wc1y52"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Image"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Image"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "exception",
+   "text": "Uncaught Error: Bootstrap's JavaScript requires jQuery"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " XHR"
+  },
+  {
+   "step": "PB2 Free delivery everywhere; pressing Pay and walking away changes no stock and keeps the bag",
+   "kind": "net-failed",
+   "text": " Other"
   }
  ],
  "navRequests": [
-  "http://localhost:3100/",
-  "http://localhost:3100/api/auth/verify-email?token=eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InFhLXBhLW93bmVyLW14NnprczJwQGV4YW1wbGUudGVzdCIsInVzZXJJZCI6InBWTWJEUW12QjdXc0hZS2tWQkhHdEtmOUsxb1lzdFE3IiwiaWF0IjoxNzk2MjY3OTg0LCJleHAiOjE3OTYyNzE1ODR9.iEvaoeiYRMjnEMhshgr4DS5RKUWL6j5pUxfxlhlbyQE&callbackURL=http%3A%2F%2Flocalhost%3A3100",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/api/auth/verify-email?token=eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InFhLXBhLWJ1eWVyLW14NnprczJwQGV4YW1wbGUudGVzdCIsInVzZXJJZCI6IkpMbmI5VUMxWW1VdW5OZFJjZ0lOOFh0TnljMk5wejU5IiwiaWF0IjoxNzk2MjY3OTg5LCJleHAiOjE3OTYyNzE1ODl9.2p3BeMJ6tijUNEuVMXY0Tk0ydK1OKbMr6LBunce5cgY&callbackURL=http%3A%2F%2Flocalhost%3A3100",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/api/auth/verify-email?token=eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InFhLXBhLWFkbWluLW14NnprczJwQGV4YW1wbGUudGVzdCIsInVzZXJJZCI6Ik1iRWNucXNudngxeE9XcWpocjhUZGZUOHZOeGd3M0hsIiwiaWF0IjoxNzk2MjY3OTk0LCJleHAiOjE3OTYyNzE1OTR9.E1H_EYoNt1MhSGbPyMkzXJEvy0zk570xfeO_IxMoa1g&callbackURL=http%3A%2F%2Flocalhost%3A3100",
+  "https://sandbox.payhere.lk/pay/checkout",
   "http://localhost:3100/",
   "http://localhost:3100/",
   "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/",
-  "http://localhost:3100/?order=cmx6zlux10060oww9nknqsfpa",
-  "http://localhost:3100/?order=cmx6zlwrd0065oww990p45hwz"
+  "http://localhost:3100/admin",
+  "http://localhost:3100/admin",
+  "http://localhost:3100/admin/orders",
+  "http://localhost:3100/admin/products",
+  "http://localhost:3100/admin/adoption",
+  "http://localhost:3100/admin/messages",
+  "http://localhost:3100/admin/delivery",
+  "http://localhost:3100/admin",
+  "http://localhost:3100/admin/orders",
+  "http://localhost:3100/admin/products",
+  "http://localhost:3100/admin/adoption",
+  "http://localhost:3100/admin/messages",
+  "http://localhost:3100/admin/delivery",
+  "http://localhost:3100/admin/orders/cmx792sxo007vdow9w0wc1y52",
+  "http://localhost:3100/admin",
+  "http://localhost:3100/admin/orders"
  ]
 }
