@@ -12,7 +12,7 @@ const input = z.object({
 });
 
 async function ownPet(userId: string, id: string) {
-  return prisma.pet.findFirst({ where: { id, ownerId: userId, isArchived: false }, select: { id: true } });
+  return prisma.pet.findFirst({ where: { id, ownerId: userId, isArchived: false, profileKind: "OWNED" }, select: { id: true } });
 }
 
 export async function GET(_request: Request, { params }: Context) {

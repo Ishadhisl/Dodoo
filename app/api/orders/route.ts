@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { currentUser, jsonError } from "@/lib/http";
 import { checkoutHash, formatAmount, payhereConfig, payhereMissing } from "@/lib/payhere";
 import { takeRateLimit } from "@/lib/rate-limit";
-import { RESERVE_MINUTES, deliveryFeeMinor, normalizeLkMobile } from "@/lib/orders";
+import { MAX_OPEN_ORDERS, RESERVE_MINUTES, deliveryFeeMinor, expireStaleOrders } from "@/lib/orders";
+import { normalizeLkMobile } from "@/lib/phone";
 
 export const runtime = "nodejs";
 
@@ -32,7 +33,7 @@ export async function GET() {
   if (!user) return jsonError("Sign in to see your orders.", 401);
   const data = await prisma.order.findMany({
     where: { userId: user.id },
-    select: { id: true, status: true, currency: true, subtotalMinor: true, shippingMinor: true, totalMinor: true, trackingNumber: true, carrier: true, createdAt: true, items: { select: { productName: true, quantity: true, unitPriceMinor: true } } },
+    select: { id: true, status: true, currency: true, subtotalMinor: true, shippingMinor: true, totalMinor: true, shippingAddress: true, trackingNumber: true, carrier: true, expiresAt: true, createdAt: true, items: { select: { productName: true, quantity: true, unitPriceMinor: true } } },
     orderBy: { createdAt: "desc" },
     take: 50
   });
@@ -53,6 +54,11 @@ export async function POST(request: Request) {
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check your bag and delivery details." }, { status: 400 });
   const s = parsed.data.shipping;
+
+  // Abandoned checkouts must not keep stock locked, and one person must not be able to lock all of it.
+  await expireStaleOrders().catch(() => undefined);
+  const open = await prisma.order.count({ where: { userId: user.id, status: "PENDING", expiresAt: { gt: new Date() } } });
+  if (open >= MAX_OPEN_ORDERS) return jsonError("You have unpaid orders waiting. Finish paying or wait 30 minutes.", 409);
 
   const fee = await deliveryFeeMinor(s.district);
   if (fee === null) return jsonError("Sorry, we don't deliver to that district yet.", 400);

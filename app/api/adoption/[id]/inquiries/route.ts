@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { currentUser, jsonError } from "@/lib/http";
 import { escapeHtml, sendEmail } from "@/lib/email";
 import { takeRateLimit } from "@/lib/rate-limit";
+import { publicListingWhere } from "@/lib/adoption";
 
 export const runtime = "nodejs";
 const inquiryInput = z.object({ message: z.string().trim().min(20).max(3000) });
@@ -32,7 +33,7 @@ export async function POST(request: Request, { params }: Context) {
   const parsed = inquiryInput.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return jsonError("Please write a little more in your inquiry (at least 20 characters).", 400);
   const listing = await prisma.adoptionListing.findFirst({
-    where: { id, status: "PUBLISHED", pet: { isArchived: false } },
+    where: publicListingWhere({ id }),
     select: { id: true, ownerId: true, title: true, pet: { select: { name: true } }, owner: { select: { email: true, name: true } } }
   });
   if (!listing) return jsonError("This adoption listing is no longer available.", 404);

@@ -23,7 +23,8 @@ export async function POST(request: Request, { params }: Context) {
   if (!inquiry) return jsonError("Inquiry not found for this listing.", 404);
 
   await prisma.$transaction([
-    prisma.pet.update({ where: { id: listing.petId }, data: { ownerId: inquiry.adopterId } }),
+    // The adopter receives a normal private profile (OWNED), not another rehome record.
+    prisma.pet.update({ where: { id: listing.petId }, data: { ownerId: inquiry.adopterId, profileKind: "OWNED" } }),
     prisma.adoptionListing.update({ where: { id }, data: { status: "ADOPTED" } }),
     prisma.adoptionInquiry.update({ where: { id: inquiry.id }, data: { status: "ACCEPTED" } }),
     prisma.adoptionInquiry.updateMany({ where: { listingId: id, id: { not: inquiry.id }, status: { in: ["NEW", "REVIEWING"] } }, data: { status: "DECLINED" } }),

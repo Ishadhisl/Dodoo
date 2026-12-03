@@ -49,8 +49,11 @@ export async function run({ check, db, BASE, mailsTo, E, C, D, verifiedUser }) {
   check("UPLOAD", "product created with an uploaded photo shows it in the shop", created.status === 201 && shop?.imageKeys?.[0] === up.png.url, shop?.imageKeys?.[0]);
   check("UPLOAD", "product accepts all 6 species", shop?.suitableFor?.length === 6);
   check("UPLOAD", "bad image reference rejected (400)", (await E.c.post("/api/admin/products", { name: "QA Bad Image", description: "Image reference is not valid.", category: "Toys", priceLkr: 10, stockQuantity: 1, images: ["javascript:alert(1)"] })).status === 400);
+  // The home page shows 6 products. Other QA suites share this throw-away database, so hide every other product first.
+  await db.query(`UPDATE "Product" SET "isPublished"=false WHERE id<>$1`, [pid]);
   const home = await (await fetch(BASE + "/")).text();
   check("UPLOAD", "the home page shows the uploaded product photo", home.includes(up.png.url));
+  await db.query(`UPDATE "Product" SET "isPublished"=true WHERE id<>$1`, [pid]); // restore for the next checks
 
   // ---------------- Job 6: products ----------------
   check("ADMIN", "non-staff cannot edit products (403)", (await C.c.patch(`/api/admin/products/${pid}`, { name: "Hacked" })).status === 403);

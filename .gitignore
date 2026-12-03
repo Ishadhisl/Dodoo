@@ -11,3 +11,9 @@ src/generated/
 
 backups/
 /data/
+
+# local HTTPS certificate and key (mkcert), never commit
+certs/
+
+# Chrome profiles created by the browser tests
+qa/screens/**/profile-*/

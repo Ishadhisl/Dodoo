@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const isProd = process.env.NODE_ENV === "production";
+// Production pages are served over https: tell browsers to upgrade any stray http sub-request instead of showing mixed-content warnings.
+const httpsSite = isProd && /^https:\/\//i.test(process.env.APP_URL ?? "");
 // Uploaded photos served from a bucket / CDN (STORAGE_DRIVER=s3) must be allowed in img-src.
 const mediaOrigin = (() => { try { return process.env.MEDIA_PUBLIC_BASE_URL ? ` ${new URL(process.env.MEDIA_PUBLIC_BASE_URL).origin}` : ""; } catch { return ""; } })();
 
@@ -17,7 +19,8 @@ const csp = [
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self' https://sandbox.payhere.lk https://www.payhere.lk",
-  "object-src 'none'"
+  "object-src 'none'",
+  ...(httpsSite ? ["upgrade-insecure-requests"] : [])
 ].join("; ");
 
 const nextConfig: NextConfig = {

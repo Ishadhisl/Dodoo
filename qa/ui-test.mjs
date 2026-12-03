@@ -1,7 +1,7 @@
 // Full UI test for Dodoo, driven through headless Chrome (CDP). Runs against the isolated QA server only.
 //   node --experimental-websocket ui-test.mjs <outDir> <sweep|flows>
 import { spawn, execFileSync } from "node:child_process";
-import { writeFileSync, mkdirSync } from "node:fs";
+import { writeFileSync, mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 const OUT = process.argv[2];
@@ -15,7 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------------------------------------------------------- Chrome + CDP
 const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", [
-  "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${OUT}/profile-${MODE}`,
+  "--headless=new", `--remote-debugging-port=${PORT}`, `--user-data-dir=${OUT}/profile-${MODE}-${RUN}`,
   "--no-first-run", "--no-default-browser-check", "--hide-scrollbars", "--window-size=1280,900", "about:blank"
 ], { stdio: "ignore" });
 const getJson = async (p) => { for (let i = 0; i < 40; i++) { try { return await (await fetch(`http://127.0.0.1:${PORT}${p}`)).json(); } catch { await sleep(250); } } throw new Error("Chrome did not start"); };
@@ -86,6 +86,13 @@ const setFile = async (sel, file) => {
   const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: sel });
   if (!nodeId) throw new Error(`file input not found: ${sel}`);
   await page.send("DOM.setFileInputFiles", { nodeId, files: [path.resolve(file)] });
+};
+// Several files into one <input type=file multiple>
+const setFiles = async (sel, files) => {
+  const { root } = await page.send("DOM.getDocument", { depth: 1 });
+  const { nodeId } = await page.send("DOM.querySelector", { nodeId: root.nodeId, selector: sel });
+  if (!nodeId) throw new Error(`file input not found: ${sel}`);
+  await page.send("DOM.setFileInputFiles", { nodeId, files: files.map((f) => path.resolve(f)) });
 };
 const modalOpen = () => exists("#modal-root .modal");
 const modalText = () => text("#modal-root .modal");
@@ -512,16 +519,20 @@ async function flows() {
     await submit("#pet-form"); await waitToast("family"); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===1");
     ok(await js("document.querySelector('.toast').textContent.includes('Tom & Jerry')"), "toast shows escaped HTML");
   });
-  await T("N2", "Pet form: birth date drop-downs (no future years, future dates refused)", async () => {
+  await T("N2", "Pet form: birth date drop-downs (no future years, future dates refused inline)", async () => {
     await clickSel("[data-action='add-pet']"); await waitFor("!!document.querySelector('#pet-form')");
-    const years = await js("[...document.querySelectorAll('#pet-form select[name=by_year] option')].map(o=>+o.value).filter(Boolean)");
+    const years = await js("[...document.querySelectorAll('#pet-form select[name=birthYear] option')].map(o=>+o.value).filter(Boolean)");
     ok(Math.max(...years) === new Date().getFullYear(), "year list should end at the current year");
-    const next = new Date().getFullYear(); await fill("#pet-form select[name=by_year]", String(next)); await fill("#pet-form select[name=by_month]", "12"); await fill("#pet-form select[name=by_day]", "31");
-    ok(/future/i.test(await text("#birth-note")) || new Date().getMonth() === 11 && new Date().getDate() === 31, "a future date was accepted");
-    await fill("#pet-form select[name=by_year]", String(next - 2)); await fill("#pet-form select[name=by_month]", "3"); await fill("#pet-form select[name=by_day]", "15");
-    await shot("shot-pet-form"); ok((await js("document.querySelector('#pet-form input[name=birthDate]').value")) === `${next - 2}-03-15`, "valid date not stored"); await closeModal();
+    const next = new Date().getFullYear();
+    await fill("#pet-form [name=name]", "Date Tester"); await fill("#pet-form [name=species]", "DOG");
+    await fill("#pet-form select[name=birthYear]", String(next)); await fill("#pet-form select[name=birthMonth]", "12"); await fill("#pet-form select[name=birthDay]", "31");
+    await submit("#pet-form");
+    ok(/future/i.test(await text("#err-birthYear")) || new Date().getMonth() === 11 && new Date().getDate() === 31, "a future date was accepted");
+    await fill("#pet-form select[name=birthYear]", String(next - 2)); await fill("#pet-form select[name=birthMonth]", "3"); await fill("#pet-form select[name=birthDay]", "15");
+    ok((await text("#err-birthYear")) === "", "the error should disappear when the date is fixed");
+    await shot("shot-pet-form"); await closeModal();
   });
-  await T("N3", "Pet profile: save vaccination, allergy and notes; reminders add / done / delete", async () => {
+    await T("N3", "Pet profile: save vaccination, allergy and notes; reminders add / done / delete", async () => {
     await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#health-record-form')");
     await fill("#health-record-form textarea[name=vaccinations]", "Rabies, 2026-03-01, 2027-03-01"); await fill("#health-record-form input[name=allergies]", "chicken, dust");
     await fill("#health-record-form textarea[name=medicalNotes]", "Sensitive stomach"); await submit("#health-record-form"); await waitToast("health record saved");
@@ -536,21 +547,30 @@ async function flows() {
     const r = await js(`(async()=>{const href=document.querySelector('#modal-root a[href$="/export"]').getAttribute('href');const res=await fetch(href);const b=new Uint8Array(await res.arrayBuffer());return {status:res.status,type:res.headers.get('content-type'),head:String.fromCharCode(...b.slice(0,5)),size:b.length}})()`);
     ok(r.status === 200 && r.type === "application/pdf" && r.head === "%PDF-" && r.size > 800, JSON.stringify(r));
   });
-  await T("N5", "'Find a new home' → submit listing for review", async () => {
-    await clickSel("#adopt-out"); await waitFor("!!document.querySelector('#adoption-post-form')");
-    await fill("#adoption-post-form textarea[name=story]", "Tom is a calm, friendly beagle who loves walks and cuddles. He gets on well with children."); await fill("#adoption-post-form input[name=city]", "Colombo");
-    await submit("#adoption-post-form"); await waitToast("review");
-    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#adopt-out')"); await clickSel("#adopt-out"); await waitFor("!!document.querySelector('#adoption-post-form')");
-    await fill("#adoption-post-form textarea[name=story]", "Second try with the same pet should be refused by the server."); await fill("#adoption-post-form input[name=city]", "Colombo"); await submit("#adoption-post-form");
-    await waitFor(`/already has an active/i.test(document.querySelector('#adopt-status')?.innerText||'')`); await closeModal();
+  await T("N5", "Rehome a pet: separate form, inline validation, photo, submit for review (private pet untouched)", async () => {
+    ok(!(await exists("#adopt-out")), "the old 'Find a new home' button must be gone from the private profile");
+    await clickSel("#open-rehome"); await waitFor("!!document.querySelector('#rehome-form')");
+    await submit("#rehome-form");
+    ok(/name/i.test(await text("#err-name")) && /photo/i.test(await text("#err-photos")) && /confirm/i.test(await text("#err-consent")), "empty submit should show inline errors");
+    const r = { name: "Tom & Jerry", species: "DOG", sex: "MALE", breed: "Beagle", birthYear: String(new Date().getFullYear() - 2), birthMonth: "3", neutered: "YES", vaccinated: "YES", title: "Tom is looking for a family", story: "Tom is a calm, friendly beagle who loves walks and cuddles. He gets on well with children.", city: "Colombo", contactPhone: "071 906 2507" };
+    for (const [k, v] of Object.entries(r)) await fill(`#rehome-form [name=${k}]`, v);
+    await fill("#rehome-form [name=story]", "Sell: Rs. 5000 please. Tom is a calm, friendly beagle who loves walks and cuddles."); await submit("#rehome-form");
+    ok(/prices/i.test(await text("#err-story")), "price in the story should be refused inline");
+    await fill("#rehome-form [name=story]", r.story);
+    await setFile("#rehome-form input[name=photos]", await makePhoto("rehome.jpg", "#aa7744"));
+    await waitFor("document.querySelectorAll('#rehome-form .photo-thumb').length===1", 6000, "photo thumbnail");
+    await js("document.querySelector('#rehome-form [name=consent]').click();1");
+    await submit("#rehome-form"); await waitModal("waiting for review", 12000);
+    ok(/Tom & Jerry/.test(await modalText()), "the listing should be shown in My listings"); await closeModal();
   });
-  await T("N6", "Normal user cannot see the Admin button", async () => { await clickSel('[data-action="account"]'); await waitModal("hello"); ok(!(await exists("#admin-button")), "Admin button visible to owner"); await closeModal();
+    await T("N6", "Normal user cannot see the Admin button", async () => { await clickSel('[data-action="account"]'); await waitModal("hello"); ok(!(await exists("#admin-button")), "Admin button visible to owner"); await closeModal();
     await go(`${SITE}/#admin`, 2000); ok(!(await modalOpen()), "/#admin opened the admin panel for a normal user"); });
   await T("O1", "Admin: review queue → approve the listing → it appears in Adoption", async () => {
     await uiSignOut(); await uiSignIn(E.email, pw, E.first);
     await waitModal("waiting for review", 12000);
     await waitFor("/Tom & Jerry/.test(document.querySelector('#review-list').innerText)", 8000, "pending listing in queue");
-    await clickSel("[data-review][data-decision='approve']"); await waitToast("published"); await closeModal();
+    ok(await js("!!document.querySelector('#review-list .admin-photos img') && /071|\\+94/.test(document.querySelector('#review-list').innerText)"), "the review card should show the photos and the contact phone");
+    await clickSel("#review-list [data-decision='approve']"); await waitToast("published"); await closeModal();
     await go(SITE, 1500); await waitFor("/Tom & Jerry/.test(document.querySelector('#adoption-grid').innerText)", 8000, "Tom & Jerry card on home page");
   });
   await T("O2", "Admin: add a care center (open 24 hours) → found by city search", async () => {
@@ -605,11 +625,11 @@ async function flows() {
   await T("P3", "Owner confirms adoption (2 taps) → pet moves to the adopter", async () => {
     await clickSel("[data-adopted]"); await sleep(300); ok(/confirm/i.test(await text("[data-adopted]")), "no confirm step");
     await clickSel("[data-adopted]"); await waitToast("lives in");
-    await go(SITE, 1500); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===0", 6000, "pet gone from the old owner");
-    await uiSignOut(); await uiSignIn(B.email, pw, B.first); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===1", 8000, "pet now with the adopter");
-    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#health-record-form')"); ok((await js("document.querySelector('#health-record-form input[name=allergies]').value")) === "chicken, dust", "health record lost on transfer"); await closeModal();
+    await go(SITE, 1500); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===1", 6000, "the owner keeps their own private pet");
+    await uiSignOut(); await uiSignIn(B.email, pw, B.first); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===1", 8000, "the adopted pet is now a normal pet of the adopter");
+    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#health-record-form')"); ok(/Tom & Jerry/.test(await modalText()), "adopted pet profile missing"); await closeModal();
   });
-  await T("Q1", "Checkout: signed-in form → order created → handed to PayHere", async () => {
+    await T("Q1", "Checkout: signed-in form → order created → handed to PayHere", async () => {
     await go(SITE, 1000); await js("localStorage.removeItem('dodoo-cart');1"); await go(SITE, 1200);
     await clickSel("[data-product='0']"); await clickSel('[data-action="cart"]'); await waitModal("little finds"); await clickSel("#checkout-button"); await waitFor("!!document.querySelector('#checkout-form')");
     for (const [k, v] of Object.entries({ firstName: "Bimal", lastName: "Perera", phone: "071 906 2507", address: "5 Lake Road", city: "Kandy" })) await fill(`#checkout-form [name=${k}]`, v);
@@ -619,7 +639,7 @@ async function flows() {
     const orders = psql(`SELECT count(*)||':'||max(o.status) FROM "Order" o JOIN "User" u ON u.id=o."userId" WHERE u.email='${B.email}'`); ok(/^1:PENDING/.test(orders), `orders: ${orders}`);
   });
   await T("Q2", "My orders lists the pending order; sign out works", async () => {
-    await go(SITE, 1200); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#orders-button')"); await clickSel("#orders-button"); await waitFor("/pending/i.test(document.querySelector('#orders-list')?.innerText||'')");
+    await go(SITE, 1200); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#orders-button')"); await clickSel("#orders-button"); await waitFor("/waiting for payment/i.test(document.querySelector('#orders-list')?.innerText||'') && /Not paid yet/i.test(document.querySelector('#orders-list')?.innerText||'')");
     await closeModal(); await uiSignOut();
   });
 }
@@ -637,11 +657,200 @@ async function debug() {
   console.log("status text:", await text("#provider-status"));
   console.log("url after:", await js("location.href"));
 }
+// ================================================================ PA: pets, adoption, rehome, payment return, admin orders
+// node --experimental-websocket qa/ui-test.mjs <outDir> pa      (needs the QA server on :3100 built with APP_URL=http://localhost:3100)
+async function petsAdoptionFlows() {
+  const pw = "Passw0rd!UiQa1";
+  const U1 = { name: "Pets Owner", email: `qa-pa-owner-${RUN}@example.test`, first: "Pets" };
+  const U2 = { name: "Buyer Adopter", email: `qa-pa-buyer-${RUN}@example.test`, first: "Buyer" };
+  const AD = { name: "Admin Pa", email: `qa-pa-admin-${RUN}@example.test`, first: "Admin" };
+  const QA_DB = "postgresql://dodoo:dodoo_local_only@localhost:5433/dodoo_qa?schema=public";
+  const simulate = (orderId, status = "2") => execFileSync("node", ["scripts/simulate-payhere-notify.mjs", orderId, status], { encoding: "utf8", env: { ...process.env, PAYHERE_MERCHANT_ID: "1200001", PAYHERE_MERCHANT_SECRET: "qa-made-up-merchant-secret", DATABASE_URL: QA_DB, BASE_URL: SITE } });
+  const hook = () => js("window.__reqs=[];const of=window.fetch;window.fetch=(u,o)=>{window.__reqs.push(((o&&o.method)||'GET')+' '+u);return of(u,o)};1");
+  const reqs = (re) => js(`window.__reqs.filter(r=>${re}.test(r)).length`);
+  const photo = (n, c) => makePhoto(n, c);
+  const markCard = async (list, name) => { await js("document.querySelectorAll('[data-pa-target]').forEach(e=>e.removeAttribute('data-pa-target'));1"); ok(await js(`(()=>{const c=[...document.querySelectorAll('${list} .admin-listing')].find(c=>c.innerText.includes(${q(name)}));if(!c)return false;c.setAttribute('data-pa-target','1');return true})()`), `no admin card for ${name} in ${list}`); };
+  const noBrokenImages = () => js("[...document.images].filter(i=>i.complete&&i.naturalWidth===0).length");
+
+  await T("PA0", "Set up: three accounts (owner, buyer, admin) and a shop product", async () => {
+    psql(`DELETE FROM "RateLimit"`); // QA database only: earlier runs used the same fake IP addresses
+    for (const u of [U1, U2, AD]) await uiSignUp(u.name, u.email, pw);
+    psql(`UPDATE "User" SET role='ADMIN' WHERE email='${AD.email}'`);
+    psql(`INSERT INTO "Product" (id, slug, name, description, category, currency, "priceMinor", "stockQuantity", "isPublished", "updatedAt") VALUES ('qa-pa-prod-${RUN}','qa-pa-prod-${RUN}','PA Chew Toy','Used by the PA tests','Toys','LKR',150000,50,true,now())`);
+  });
+
+  // ---------------- A: private pets (form validation, photos, edit, archive)
+  await T("PA1", "Add-pet form: empty submit shows inline errors, focuses the first field, sends no request", async () => {
+    await uiSignIn(U1.email, pw, U1.first); await go(SITE, 1500);
+    await clickSel("[data-action='add-pet']"); await waitFor("!!document.querySelector('#pet-form')"); await hook();
+    await submit("#pet-form");
+    ok(/name/i.test(await text("#err-name")) && /species/i.test(await text("#err-species")), "inline errors missing");
+    ok((await js("document.activeElement && document.activeElement.name")) === "name", "first invalid field should have focus");
+    ok((await js("document.querySelector('#pet-form [name=name]').getAttribute('aria-invalid')")) === "true", "aria-invalid missing");
+    ok((await reqs("/POST \\/api\\/pets/")) === 0, "a request was sent while the form was invalid");
+    await fill("#pet-form [name=name]", "Milo"); await fill("#pet-form [name=species]", "DOG"); await fill("#pet-form [name=weightKg]", "abc"); await submit("#pet-form");
+    ok(/number/i.test(await text("#err-weightKg")), "weight 'abc' should be refused inline");
+    await fill("#pet-form [name=weightKg]", "601"); await submit("#pet-form"); ok(/500/.test(await text("#err-weightKg")), "weight 601 should be refused inline");
+    await fill("#pet-form [name=weightKg]", "12.5"); ok((await text("#err-weightKg")) === "", "error should clear when the field is edited");
+    await shot("PA1-pet-form-errors"); await closeModal();
+  });
+  await T("PA2", "Add a pet with 2 photos (preview, counter), see it with its photo on the dashboard", async () => {
+    await clickSel("[data-action='add-pet']"); await waitFor("!!document.querySelector('#pet-form')");
+    await fill("#pet-form [name=name]", "Milo"); await fill("#pet-form [name=species]", "DOG"); await fill("#pet-form [name=breed]", "Beagle"); await fill("#pet-form [name=weightKg]", "12.5");
+    await setFiles("#pet-form input[name=photos]", [await photo("pa-a.jpg", "#77aa55"), await photo("pa-b.jpg", "#5577aa")]);
+    await waitFor("document.querySelectorAll('#pet-form .photo-thumb').length===2", 6000, "two previews");
+    ok(/2 \/ 5/.test(await text("#pet-form .photo-count")), "photo counter should read 2 / 5");
+    await shot("PA2-pet-form-photos");
+    await submit("#pet-form"); await waitToast("family", 15000); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===1");
+    await waitFor("(()=>{const i=document.querySelector('#pets-dashboard [data-pet] img');return i&&i.complete&&i.naturalWidth>0})()", 8000, "pet photo on the dashboard");
+    ok((await psql(`SELECT cardinality("photoKeys") FROM "Pet" p JOIN "User" u ON u.id=p."ownerId" WHERE u.email='${U1.email}' AND p.name='Milo'`)) === "2", "two photos should be saved");
+  });
+  await T("PA3", "Edit the details of a pet (all fields) from its profile", async () => {
+    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#pet-details-form')");
+    await fill("#pet-details-form [name=name]", ""); await submit("#pet-details-form"); ok(/name/i.test(await text("#pet-details-form #err-name")), "empty name should be refused");
+    await fill("#pet-details-form [name=name]", "Milo II"); await fill("#pet-details-form [name=sex]", "MALE"); await fill("#pet-details-form [name=breed]", "Beagle mix"); await fill("#pet-details-form [name=weightKg]", "13");
+    await fill("#pet-details-form [name=birthYear]", String(new Date().getFullYear() - 3)); await fill("#pet-details-form [name=birthMonth]", "5"); await fill("#pet-details-form [name=birthDay]", "9");
+    await fill("#pet-details-form [name=description]", "Loves tennis balls"); await submit("#pet-details-form"); await waitToast("saved"); await sleep(1500); // the profile re-opens with the saved values
+    await waitFor("!!document.querySelector('#pet-details-form')"); ok((await js("document.querySelector('#pet-details-form [name=name]').value")) === "Milo II", "name not saved");
+    await closeModal(); await waitFor("/Milo II/.test(document.querySelector('#pets-dashboard').innerText)", 6000, "new name on the dashboard");
+  });
+  await T("PA4", "Remove one photo of the pet (two taps)", async () => {
+    await clickSel("#pets-dashboard [data-pet]"); await waitFor("document.querySelectorAll('.photo-manager .photo-thumb').length===2");
+    await clickSel(".photo-manager .photo-remove"); await sleep(300); ok(await js("!!document.querySelector('.photo-manager .photo-remove.confirm')"), "first tap should only ask for confirmation");
+    await clickSel(".photo-manager .photo-remove"); await waitFor("document.querySelectorAll('.photo-manager .photo-thumb').length===1", 8000, "one photo left");
+    ok((await psql(`SELECT cardinality("photoKeys") FROM "Pet" p JOIN "User" u ON u.id=p."ownerId" WHERE u.email='${U1.email}' AND p.name='Milo II'`)) === "1", "database should have 1 photo");
+    await closeModal();
+  });
+  await T("PA5", "Archive the pet (two taps): it leaves My pets", async () => {
+    await clickSel("#pets-dashboard [data-pet]"); await waitFor("!!document.querySelector('#archive-pet')");
+    await clickSel("#archive-pet"); await sleep(300); ok(/again/i.test(await text("#archive-pet")), "no confirm step"); await clickSel("#archive-pet");
+    await waitToast("archived"); await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===0", 8000, "pet gone from My pets");
+  });
+
+  // ---------------- B: Rehome a pet
+  await T("PA6", "Signed-out 'Rehome a pet' asks to sign in and returns to the form", async () => {
+    await uiSignOut(); await go(SITE, 1500);
+    await clickSel("[data-action='rehome']"); await waitModal("sign in first");
+    await fill("#account-form input[name=email]", U1.email); await fill("#account-form input[name=password]", pw); await newIp(); await submit("#account-form");
+    await waitFor("!!document.querySelector('#rehome-form')", 12000, "rehome form after sign-in");
+  });
+  await T("PA7", "Rehome: valid submit with photo; the animal is NOT in My pets; status visible in My listings", async () => {
+    const v = { name: "Pabruno", species: "DOG", sex: "MALE", breed: "Mixed", weightKg: "11", birthYear: String(new Date().getFullYear() - 2), birthMonth: "4", neutered: "YES", vaccinated: "UNSURE", title: "Pabruno needs a loving family", story: "Pabruno is a gentle young dog who loves long walks and gets on well with children and other dogs.", city: "Colombo", contactPhone: "071 906 2507" };
+    for (const [k, x] of Object.entries(v)) await fill(`#rehome-form [name=${k}]`, x);
+    await setFile("#rehome-form input[name=photos]", await photo("pa-rehome.jpg", "#aa8855")); await waitFor("document.querySelectorAll('#rehome-form .photo-thumb').length===1");
+    await js("document.querySelector('#rehome-form [name=consent]').click();1"); await shot("PA7-rehome-form");
+    await submit("#rehome-form"); await waitModal("waiting for review", 15000); await shot("PA7-my-listings"); await closeModal();
+    await waitFor("document.querySelectorAll('#pets-dashboard [data-pet]').length===0", 6000, "Pabruno must not appear in My pets");
+  });
+  await T("PA8", "Admin: reject needs a reason (inline, no request); then reject with a reason; owner sees why", async () => {
+    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first); await waitModal("waiting for review", 12000); await hook();
+    await waitFor("/Pabruno/.test(document.querySelector('#review-list').innerText)", 8000, "Pabruno in the queue"); await markCard("#review-list", "Pabruno");
+    await clickSel("[data-pa-target] [data-decision='reject']");
+    ok(/reason/i.test(await text("[data-pa-target] .field-error")), "an empty reason should be refused inline");
+    ok((await reqs("/admin\\/listings\\/.*/")) === 0 || (await js("window.__reqs.filter(r=>r.startsWith('POST')).length")) === 0, "no request may be sent without a reason");
+    await fill("[data-pa-target] [data-reason]", "Please add a clearer photo of Pabruno."); await clickSel("[data-pa-target] [data-decision='reject']"); await waitToast("rejected");
+    await closeModal(); await uiSignOut(); await uiSignIn(U1.email, pw, U1.first);
+    await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#inbox-button')"); await clickSel("#inbox-button");
+    await waitFor("/clearer photo/.test(document.querySelector('#inbox-list')?.innerText||'')", 8000, "the owner sees the reason");
+  });
+  await T("PA9", "Owner fixes and resubmits; admin approves; the card shows its real photo", async () => {
+    await clickText("Edit & resubmit", "document.querySelector('#modal-root')"); await waitFor("!!document.querySelector('#rehome-form')");
+    await fill("#rehome-form [name=story]", "Pabruno is a gentle young dog who loves long walks, gets on well with children, and has a brand new photo."); await submit("#rehome-form"); await waitToast("review", 12000);
+    await waitModal("waiting for review", 12000); await closeModal();
+    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first); await waitModal("waiting for review", 12000);
+    await waitFor("/Pabruno/.test(document.querySelector('#review-list').innerText)", 8000); await markCard("#review-list", "Pabruno"); await clickSel("[data-pa-target] [data-decision='approve']"); await waitToast("published");
+    await waitFor("/Pabruno/.test(document.querySelector('#live-list').innerText)", 8000, "Pabruno under Live listings"); await closeModal();
+    await go(SITE, 1500); await waitFor("(()=>{const c=[...document.querySelectorAll('#adoption-grid .pet-card')].find(c=>/Pabruno/.test(c.innerText));const i=c&&c.querySelector('img');return !!i&&i.complete&&i.naturalWidth>0})()", 10000, "Pabruno card with a real photo");
+    ok((await noBrokenImages()) === 0, "broken images on the home page");
+  });
+  await T("PA10", "Adoption detail dialog at 390 px: gallery, story, Ask button; no sideways scrolling", async () => {
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+    await go(SITE, 1500); ok((await js("document.documentElement.scrollWidth <= window.innerWidth + 1")) === true, "sideways scroll on the home page at 390 px");
+    await js("[...document.querySelectorAll('#adoption-grid .pet-card')].find(c=>/Pabruno/.test(c.innerText)).querySelector('.pet-name').click();1");
+    await waitFor("!!document.querySelector('#modal-root .gallery-main')", 6000, "detail gallery"); await shot("PA10-detail-390");
+    ok(/long walks/.test(await modalText()) && (await exists("#detail-ask")), "story or Ask button missing");
+    ok(!/719062507|71 906|ownerId|@example\.test/.test(await modalText()), "private data (phone/email) visible to visitors");
+    ok((await js("document.documentElement.scrollWidth <= window.innerWidth + 1")) === true, "sideways scroll with the dialog open");
+    await clickSel("#detail-ask"); await waitModal("sign in|ask about pabruno", 6000); await closeModal();
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  });
+
+  // ---------------- C: the payment return and the order screens
+  const orderIds = {};
+  const place = async (label) => {
+    const r = await js(`fetch('/api/orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({items:[{productId:'qa-pa-prod-${RUN}',quantity:1}],shipping:{firstName:'Bimal',lastName:'Perera',phone:'071 906 2507',address:'5 Lake Road',district:'Kandy',city:'Kandy'}})}).then(r=>r.json())`);
+    ok(r.data && r.data.orderId, `could not place order: ${JSON.stringify(r)}`); orderIds[label] = r.data.orderId; return r.data.orderId;
+  };
+  const setCart = () => js("localStorage.setItem('dodoo-cart', JSON.stringify([{key:'x',name:'Bag item',priceMinor:100,currency:'LKR',qty:1}]));1");
+  const cartLines = () => js("JSON.parse(localStorage.getItem('dodoo-cart')||'[]').length");
+  await T("PA11", "Return from PayHere with an EMPTY localStorage: paid order shows Paid, empties the bag, cleans the URL", async () => {
+    await uiSignOut(); await uiSignIn(U2.email, pw, U2.first);
+    const id = await place("paid"); simulate(id, "2");
+    await js("localStorage.clear();1"); await setCart();
+    await go(`${SITE}/?order=${id}`, 800);
+    await waitFor("document.querySelector('#payment-state')?.dataset.state==='paid'", 20000, "Paid message");
+    ok(!/[?&]order(_id)?=/.test(await js("location.search")), "order parameter should be removed from the address bar");
+    ok((await cartLines()) === 0, "the bag should be emptied once the order is paid"); await shot("PA11-paid"); await closeModal();
+  });
+  await T("PA12", "A failed payment keeps the bag and says so", async () => {
+    const id = await place("failed"); simulate(id, "-2"); await setCart();
+    await go(`${SITE}/?order=${id}`, 800);
+    await waitFor("document.querySelector('#payment-state')?.dataset.state==='failed'", 20000, "failed message");
+    ok(/bag is still here/i.test(await modalText()), "should say the bag is still here"); ok((await cartLines()) === 1, "the bag must be kept"); ok(!/[?&]order=/.test(await js("location.search")), "order parameter should be removed"); await closeModal();
+    await go(`${SITE}/?order=cancelled`, 800); await waitToast("cancelled"); ok(!/order=/.test(await js("location.search")), "?order=cancelled should be removed");
+  });
+  await T("PA13", "Signed-out return asks to sign in, keeps the parameter, then shows the status", async () => {
+    const id = orderIds.paid; await uiSignOut();
+    await go(`${SITE}/?order=${id}`, 1200); await waitModal("sign in to see your order status", 8000);
+    ok(/order=/.test(await js("location.search")), "the parameter must stay until the user signs in");
+    await fill("#account-form input[name=email]", U2.email); await fill("#account-form input[name=password]", pw); await newIp(); await submit("#account-form");
+    await waitFor("document.querySelector('#payment-state')?.dataset.state==='paid'", 20000, "Paid after sign-in"); ok(!/order=/.test(await js("location.search")), "parameter should be removed after handling"); await closeModal();
+  });
+  await T("PA14", "A different signed-in user cannot see someone else's order status", async () => {
+    await uiSignOut(); await uiSignIn(U1.email, pw, U1.first);
+    await go(`${SITE}/?order=${orderIds.paid}`, 800); await waitFor("document.querySelector('#payment-state')?.dataset.state==='missing'", 15000, "not found message"); await closeModal();
+  });
+  await T("PA15", "My orders: plain-language status; unpaid says nothing will be sent; paid shows the address", async () => {
+    await uiSignOut(); await uiSignIn(U2.email, pw, U2.first); const pending = await place("pending");
+    await go(SITE, 800); await clickSel('[data-action="account"]'); await waitFor("!!document.querySelector('#orders-button')"); await clickSel("#orders-button"); await waitFor("document.querySelectorAll('#orders-list .inbox-item').length>=3", 8000);
+    const t = await text("#orders-list");
+    ok(/waiting for payment/i.test(t) && /Not paid yet\. Nothing will be sent until payment is confirmed/.test(t), "pending text wrong: " + t.replace(/\s+/g, " ").slice(0, 300));
+    ok(/paid/i.test(t) && /5 Lake Road/.test(t) && /\+94719062507/.test(t), "paid order should show the address and phone"); await shot("PA15-my-orders"); await closeModal(); return pending;
+  });
+  await T("PA16", "Admin orders: only valid actions per status (an unpaid order offers no Ship), red note for stock problems, ship needs courier + tracking", async () => {
+    await uiSignOut(); await uiSignIn(AD.email, pw, AD.first); await go(SITE, 800); await go(`${SITE}/#admin`, 2500); await waitFor("document.querySelectorAll('#order-admin [data-order-row]').length>=3", 10000, "order cards");
+    const rows = await js(`[...document.querySelectorAll('#order-admin [data-order-row]')].map(r=>({id:r.dataset.orderRow,buttons:[...r.querySelectorAll('[data-o-move]')].map(b=>b.dataset.oMove)}))`);
+    const rowOf = (id) => rows.find((r) => r.id === id);
+    ok(rowOf(orderIds.pending) && !rowOf(orderIds.pending).buttons.includes("SHIPPED") && !rowOf(orderIds.pending).buttons.includes("PROCESSING"), "an unpaid order must not offer Ship or Process");
+    ok(rowOf(orderIds.paid).buttons.includes("PROCESSING") && !rowOf(orderIds.paid).buttons.includes("SHIPPED"), "a paid order offers Start processing, not Ship");
+    // stock problem note
+    psql(`UPDATE "Order" SET "attentionNote"='Paid after stock ran out: PA Chew Toy' WHERE id='${orderIds.paid}'`);
+    await go(SITE, 800); await go(`${SITE}/#admin`, 2500); await waitFor("document.querySelectorAll('#order-admin [data-order-row]').length>=3", 10000);
+    ok(await js(`!!document.querySelector('[data-order-row="${orderIds.paid}"] .reject-note') && /ran out/.test(document.querySelector('[data-order-row="${orderIds.paid}"] .reject-note').innerText)`), "attention note should be visible on the order card");
+    const row = `#order-admin [data-order-row="${orderIds.paid}"]`;
+    await clickSel(`${row} [data-o-move="PROCESSING"]`); await waitToast("processing", 10000); await waitFor(`!!document.querySelector('${row} [data-o-move="SHIPPED"]')`, 8000, "Ship offered after processing");
+    ok(!(await exists(`${row} .reject-note`)), "the note should be cleared by moving the order on");
+    await clickSel(`${row} [data-o-move="SHIPPED"]`); await clickSel(`${row} [data-o-ship-confirm]`);
+    ok(/courier/i.test(await text(`${row} .o-ship .field-error`)), "courier is required inline");
+    await fill(`${row} [name=carrier]`, "Domex"); await clickSel(`${row} [data-o-ship-confirm]`); ok(/tracking/i.test(await js(`document.querySelectorAll('${row} .o-ship .field-error')[1].innerText`)), "tracking number is required inline");
+    await fill(`${row} [name=trackingNumber]`, "DX1234567"); await clickSel(`${row} [data-o-ship-confirm]`); await waitToast("shipped", 10000);
+    await waitFor(`!!document.querySelector('${row} [data-o-move="DELIVERED"]')`, 8000, "Delivered offered after shipping"); await shot("PA16-admin-orders");
+    await clickSel(`${row} [data-o-move="DELIVERED"]`); await waitToast("delivered", 10000); await closeModal();
+  });
+  await T("PA17", "No console errors, exceptions or broken images across the PA flows", async () => {
+    await go(SITE, 1500); ok((await noBrokenImages()) === 0, "broken images on /");
+    // The 404 for another user's order id (PA14) is the expected, correct answer.
+    const bad = problems.filter((p) => p.step.startsWith("PA") && !(/404/.test(p.text + p.kind) && /\/api\/orders\//.test(p.text)));
+    ok(bad.length === 0, `${bad.length} browser problems: ${bad.slice(0, 3).map((p) => `${p.step}: ${p.kind} ${p.text}`).join(" | ")}`);
+  });
+}
+
 try {
-  if (MODE === "debug") await debug(); else if (MODE === "sweep") await sweep(); else await flows();
+  if (MODE === "debug") await debug(); else if (MODE === "sweep") await sweep(); else if (MODE === "pa") await petsAdoptionFlows(); else await flows();
 } catch (e) { console.log("DRIVER ERROR:", e.message); }
 finally {
   writeFileSync(`${OUT}/results-${MODE}.json`, JSON.stringify({ results, sweepRows, problems, navRequests: navRequests.slice(0, 20) }, null, 1));
   console.log(`\n${MODE}: ${results.filter((r) => r.status === "PASS").length}/${results.length} tests passed, ${sweepRows.length} controls swept, ${problems.length} browser problems`);
-  chrome.kill(); process.exit(0);
+  chrome.kill(); await sleep(800); try { rmSync(`${OUT}/profile-${MODE}-${RUN}`, { recursive: true, force: true }); } catch { /* the folder is only test cache */ }
+  process.exit(0);
 }

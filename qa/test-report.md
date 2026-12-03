@@ -244,3 +244,19 @@ Browser tests: `qa/ui-test.mjs` (flows | sweep) සහ `qa/a11y-audit.mjs`. ඒ�
 | **ගැටලුව** | දැනටමත් ලියාපදිංචි (නමුත් verify නොකළ) email එකකින් ආයෙත් sign-up කළාම "Check your email" කියලා පෙන්නුවත් **email එකක් යැවුණේ නැහැ**. (Better Auth හිතාමතාම එහෙමයි: account තියෙනවද කියලා අනුන්ට හෙළි නොවෙන්න.) පරිශීලකයාට ඉන්න ක්‍රමයක් තිබුණේ නැහැ. |
 | **හදපු විදිහ** | `lib/auth.ts`: `emailVerification.sendOnSignIn: true`. Verify නොකළ account එකකට **password හරි** නම් sign-in කළාම අලුත් verification link එකක් යනවා (වැරදි password එකට කිසිවක් යන්නේ නැහැ, ඒ නිසා account තියෙනවද කියලා හොරෙන් බලන්න බැහැ). UI එකේ "Your email isn’t verified yet. We just sent a new verification link…" පණිවිඩයත්, sign-up "Check your email" කොටසේ "දැනටමත් sign up කළා නම් sign in කරන්න" උපදෙසත් එකතු කළා. |
 | **තහවුරු කිරීම** | QA එකේ: sign-up → email 1; එකම email එකෙන් ආයෙත් sign-up → තවමත් 1; sign-in (verify නැතිව) → 403 + email 2; වැරදි password → 401, email තවමත් 2. UI test **D4** pass. |
+
+## 12. 2026-12-04: pets, adoption, payment-to-delivery, HTTPS
+
+| Suite | Result |
+|---|---|
+| `pets-adoption.mjs` (new) | 95/95 |
+| `payments.mjs` (new) | 56/56 |
+| `ui-test.mjs pa` (new, 390 and 1280 px) | 18/18 |
+| `regression.mjs` (updated) | 168/168 |
+| `ui-test.mjs flows` | 64/65 (G3 needs a Gemini key that the QA server intentionally does not have) |
+| `ui-test.mjs sweep` | 80 controls, 0 browser problems |
+| `a11y-audit.mjs` | 4 pages, 0 problems |
+| `https-production.mjs` | 5/5 |
+| `npm audit --omit=dev --audit-level=high` | 0 vulnerabilities |
+
+Old tests changed because the behaviour changed: the petId-based `POST /api/adoption` and the "Find a new home" button (regression D-05, REQ-3, REQ-6; UI N2, N5, O1, P3, Q2), plus data set-up that no longer comes from a seeded database. Not tested: the `s3` storage driver, a real PayHere sandbox payment (PayHere cannot reach this computer), the production HTTPS setup on a real domain.

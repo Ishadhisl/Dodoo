@@ -8,7 +8,7 @@ type Context = { params: Promise<{ id: string }> };
 const input = z.object({ completed: z.boolean() }).strict();
 
 async function ownReminder(userId: string, id: string) {
-  return prisma.reminder.findFirst({ where: { id, pet: { ownerId: userId, isArchived: false } }, select: { id: true } });
+  return prisma.reminder.findFirst({ where: { id, pet: { ownerId: userId, isArchived: false, profileKind: "OWNED" } }, select: { id: true } });
 }
 
 /** Mark done / not done. */

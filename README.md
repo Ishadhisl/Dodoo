@@ -34,12 +34,16 @@ Install Docker Desktop, Node.js 24.11 or newer, and Git. Start Docker Desktop be
    ```powershell
    npm install
    npm run db:migrate -- --name init
-   npm run dev
+   npm run dev:https
    ```
 
-4. Open the app at `http://localhost:3000`, pgAdmin at `http://localhost:5050`, and the test email inbox at `http://localhost:8025`.
+   Start the app with **`npm run dev:https`** (not plain `npm run dev`). It needs the mkcert certificate in `certs/`, see `docs/DEPLOY-HTTPS.md`.
+
+4. Open the app at **`https://dodoo.local:3000`** (the address in `APP_URL`), pgAdmin at `http://localhost:5050`, and the test email inbox at `http://localhost:8025`.
 
 Local pgAdmin sign-in: `admin@dodoo.com` / `dodoo_admin_local_only`. Register a server with host `postgres`, port `5432`, database `dodoo`, user `dodoo`, and password `dodoo_local_only`. From the host machine, the database port is `5433` (`DATABASE_URL` uses this port). If you change `POSTGRES_PASSWORD` in `.env`, update `DATABASE_URL` and the pgAdmin server password to match. The database is stored in Docker's named volume `dodoo_postgres` and persists across restarts. `docker compose down -v` deletes that volume and its data.
+
+**Always open `https://dodoo.local:3000`.** Sign-in and sign-up only accept requests from a trusted address, and a login cookie belongs to one address, so a login made on `localhost` is not visible on `dodoo.local`. Replace old `http://localhost:3000` or `http://dodoo.local:3000` bookmarks. In development the local addresses (`dodoo.local`, `localhost`, `127.0.0.1`, http or https, port 3000) are accepted so a wrong bookmark does not break the form; in production only `APP_URL` and the optional `TRUSTED_ORIGINS` list are trusted. If you see "This page is opened from an address Dodoo does not recognise", open the https address above.
 
 To stop the local services while keeping the database: `docker compose down`.
 
@@ -138,3 +142,13 @@ Sign in with the normal form (sign out and in again if you were already signed i
 - **Opening hours:** each day is Closed, Open 24 hours, or one/two time ranges (set "Closes after midnight" for late hours). Tick "Closed on Poya days" / "Closed on public holidays" per care center; enter the real dates under **Admin > Holidays** (never guessed, they change every year). **Closures** handle "closed 24-26 Dec" or "short hours on 31 Dec" for one center.
 - **Testing PayHere on your own computer:** PayHere cannot reach `localhost`, so after paying in the sandbox run `node scripts/simulate-payhere-notify.mjs <orderId> 2` to send the signed "paid" notification yourself.
 - **Checks:** `npx tsx qa/hours-test.ts` (opening hours), `qa/regression.mjs` (API, 165 checks), `qa/ui-test.mjs` (browser flows and button sweep), `qa/part-c.mjs` (390 px / 1280 px check with screenshots in `qa/screens`).
+
+## Pets, adoption, payments and HTTPS (2026-12-03)
+
+- **Private pets vs adoption.** "My pets" holds private profiles (`Pet.profileKind = OWNED`). They can never reach the public site. Giving a pet away uses the separate **Rehome a pet** form (`POST /api/rehome`), which creates its own record (`REHOME`) and a listing that staff must approve. The single filter for "what the public may see" is `publicListingWhere()` in `lib/adoption.ts`.
+- **Photos.** Pets and listings take up to 5 photos (JPEG, PNG or WebP, max 5 MB each; re-encoded to WebP, EXIF removed). Form rules live in `lib/pet-input.ts` and are mirrored inline in `public/app.js`.
+- **Moderation.** Staff approve, reject (reason required) or unpublish (reason required). The owner is notified with the reason and can edit and resubmit.
+- **Paying and delivery.** An order becomes PAID only through PayHere's signed server notification (`/api/payments/payhere/notify`). Staff can ship only a PAID order (the `ORDER_MOVES` table in `lib/orders.ts`). Unpaid orders release their stock after 30 minutes on their own (lazy expiry; `/api/cron/orders` still works); a customer can hold 3 open unpaid orders. A payment that arrives after the item sold out is still PAID and shows a red "needs attention" note to staff.
+- **No public URL locally.** PayHere's servers cannot reach `localhost` or `dodoo.local`, so use the simulator after you pay in the sandbox: `node scripts/simulate-payhere-notify.mjs <orderId> [2|0|-1|-2|-3]`. Add `--bad-signature`, `--bad-merchant`, `--bad-amount` or `--bad-currency` to prove a forged notification is refused. A real sandbox end-to-end test needs a public HTTPS address (tunnel or deployed host).
+- **HTTPS locally.** `npm run dev:https` serves `https://dodoo.local:3000` with a certificate from mkcert (`certs/`, git-ignored). `APP_URL` and `BETTER_AUTH_URL` must be that https address, otherwise PayHere return/notify URLs and cookies point at the wrong place. In production the app refuses to start unless both are https. See `docs/DEPLOY-HTTPS.md` (the production part is not tested).
+- **Rollback.** Before the split migration a backup was written to `backups/dodoo-backup-before-split.sql`. To restore: `docker exec dodoo-postgres-1 psql -U dodoo -d postgres -c "DROP DATABASE dodoo WITH (FORCE)" -c "CREATE DATABASE dodoo"`, then `docker cp backups/dodoo-backup-before-split.sql dodoo-postgres-1:/tmp/restore.sql` and `docker exec dodoo-postgres-1 psql -U dodoo -d dodoo -f /tmp/restore.sql` (check the container name with `docker ps`).

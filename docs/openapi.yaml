@@ -40,14 +40,14 @@ paths:
   /api/pets:
     get:
       tags: [Pets]
-      summary: List the signed-in owner's active pets
+      summary: List the signed-in owner's private pets (never rehome animals)
       security: [{ sessionCookie: [] }]
       responses:
-        '200': { description: Pet profiles owned by the current account }
+        '200': { description: "Private pet profiles (profileKind OWNED) with photo URLs in `photos`" }
         '401': { description: Sign-in required }
     post:
       tags: [Pets]
-      summary: Create a pet profile for the signed-in owner
+      summary: Create a private pet profile (photos are added afterwards with POST /api/pets/{id}/photo)
       security: [{ sessionCookie: [] }]
       requestBody:
         required: true
@@ -55,46 +55,92 @@ paths:
           application/json:
             schema:
               type: object
+              additionalProperties: false
               required: [name, species]
               properties:
-                name: { type: string, minLength: 1, maxLength: 80 }
+                name: { type: string, minLength: 1, maxLength: 80, description: "No < or >" }
                 species: { type: string, enum: [DOG, CAT, BIRD, SMALL_ANIMAL, REPTILE, OTHER] }
                 breed: { type: [string, 'null'], maxLength: 100 }
-                birthDate: { type: [string, 'null'], format: date-time }
+                birthDate: { type: [string, 'null'], description: "ISO date; not in the future, not more than 40 years ago" }
                 sex: { type: string, enum: [MALE, FEMALE, UNKNOWN] }
-                weightKg: { type: [number, 'null'], exclusiveMinimum: 0, maximum: 500 }
+                weightKg: { type: [number, 'null'], minimum: 0.01, maximum: 500, description: "At most 2 decimals" }
                 description: { type: [string, 'null'], maxLength: 4000 }
                 medicalNotes: { type: [string, 'null'], maxLength: 8000 }
       responses:
         '201': { description: Profile created }
-        '400': { description: Invalid profile data }
+        '400': { description: "Validation failed: { error, fields: { name: message } }" }
         '401': { description: Sign-in required }
+        '429': { description: More than 20 pets created in an hour }
   /api/pets/{id}:
     parameters:
       - in: path
         name: id
         required: true
         schema: { type: string }
+    get:
+      tags: [Pets]
+      summary: Read one private pet (with reminders and medical notes)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Pet profile }
+        '401': { description: Sign-in required }
+        '404': { description: Not found, not owned, or a rehome animal }
     patch:
       tags: [Pets]
-      summary: Update a profile owned by the signed-in user
+      summary: Update any field of a private pet (same rules as create, plus allergies, medications, vaccinations)
       security: [{ sessionCookie: [] }]
       responses:
         '200': { description: Profile updated }
+        '400': { description: "Validation failed: { error, fields }" }
         '401': { description: Sign-in required }
-        '404': { description: Profile not found or not owned by the user }
+        '404': { description: Not found, not owned, or a rehome animal }
     delete:
       tags: [Pets]
-      summary: Archive a profile owned by the signed-in user
+      summary: Archive (soft delete) a private pet
       security: [{ sessionCookie: [] }]
       responses:
         '200': { description: Profile archived }
         '401': { description: Sign-in required }
-        '404': { description: Profile not found or not owned by the user }
+        '404': { description: Not found, not owned, or a rehome animal }
+  /api/pets/{id}/photo:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Pets]
+      summary: Add a photo (multipart field `file`; JPEG/PNG/WebP, max 5 MB, re-encoded to WebP; max 5 photos)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: "{ data: { photos: [url] } }" }
+        '400': { description: Not a valid photo }
+        '404': { description: Not found or not owned }
+        '409': { description: Already 5 photos }
+        '413': { description: File over 5 MB }
+        '415': { description: Not a JPEG, PNG or WebP image }
+    delete:
+      tags: [Pets]
+      summary: Remove a photo of this pet (body `{ key }` or `{ url }`)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Remaining photos }
+        '404': { description: Pet or photo not found }
+  /api/rehome:
+    post:
+      tags: [Adoption]
+      summary: "Rehome a pet: the only way to create an adoption listing. Creates its own record and a listing in PENDING_REVIEW."
+      description: "Multipart: `data` = JSON string with the rehome fields (name, species, sex, breed, weightKg, birthYear, birthMonth, birthDay, title, story, adoptionDetails, city, contactPhone, neutered, vaccinated, consent=true); `photos` = 1 to 5 image files."
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: Listing submitted for review }
+        '400': { description: "Validation failed: { error, fields }" }
+        '401': { description: Sign-in required }
+        '429': { description: More than 5 submissions in an hour }
   /api/adoption:
     get:
       tags: [Adoption]
-      summary: List published adoption listings
+      summary: List published adoption listings (approved listings about rehome animals only)
       parameters:
         - in: query
           name: city
@@ -103,15 +149,59 @@ paths:
           name: species
           schema: { type: string, enum: [DOG, CAT, BIRD, SMALL_ANIMAL, REPTILE, OTHER] }
       responses:
-        '200': { description: Public listing results; owner contact and private medical data are excluded }
-    post:
+        '200': { description: "Public fields only: id, title, story, city, adoptionDetails, neutered, vaccinated, pet { name, species, breed, sex, birthDate, photos }. No owner name, email or phone, no medical data." }
+  /api/adoption/mine:
+    get:
       tags: [Adoption]
-      summary: Submit a listing for review for a pet owned by the current user
+      summary: The signed-in user's listings with status, rejection reason, photos and inquiries
       security: [{ sessionCookie: [] }]
       responses:
-        '201': { description: Listing submitted in pending review state }
+        '200': { description: Own listings (withdrawn ones are hidden) }
         '401': { description: Sign-in required }
-        '404': { description: Pet profile not found or not owned by the user }
+  /api/adoption/{id}:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    patch:
+      tags: [Adoption]
+      summary: "Owner: `{ action: pause | resume }`, or edit the listing (rehome fields without consent; puts it back in review)"
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Updated }
+        '400': { description: "Validation failed: { error, fields }" }
+        '404': { description: Not found or not owned }
+        '409': { description: Not allowed in the current status }
+    delete:
+      tags: [Adoption]
+      summary: Owner withdraws the listing
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Withdrawn }
+        '404': { description: Not found or not owned }
+  /api/adoption/{id}/photo:
+    parameters:
+      - in: path
+        name: id
+        required: true
+        schema: { type: string }
+    post:
+      tags: [Adoption]
+      summary: Owner adds a photo to a listing (multipart field `file`; max 5; a live listing goes back to review)
+      security: [{ sessionCookie: [] }]
+      responses:
+        '201': { description: "{ data: { photos } }" }
+        '404': { description: Not found or not owned }
+        '409': { description: Already 5 photos }
+    delete:
+      tags: [Adoption]
+      summary: Owner removes a photo (body `{ key }` or `{ url }`); a listing keeps at least 1
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Remaining photos }
+        '404': { description: Not found }
+        '409': { description: Last photo cannot be removed }
   /api/adoption/{id}/inquiries:
     post:
       tags: [Adoption]
@@ -126,6 +216,43 @@ paths:
         '201': { description: Inquiry stored for review by the listing owner }
         '401': { description: Sign-in required }
         '404': { description: Listing not found }
+  /api/adoption/{id}/complete:
+    post:
+      tags: [Adoption]
+      summary: "Owner confirms who adopted; the animal moves to the adopter's account as a normal private pet"
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Transferred }
+        '404': { description: Listing or inquiry not found }
+  /api/admin/listings:
+    get:
+      tags: [Admin]
+      summary: "Staff: listings for review (?status=PENDING_REVIEW, default) or live (?status=PUBLISHED), with photos, owner and contact phone"
+      security: [{ sessionCookie: [] }]
+      responses:
+        '200': { description: Listings }
+        '401': { description: Sign-in required }
+        '403': { description: Staff only }
+  /api/admin/listings/{id}:
+    post:
+      tags: [Admin]
+      summary: "Staff decision `{ decision: approve | reject | unpublish, reason }`; reject and unpublish need a reason of at least 5 characters. The owner is notified with the reason."
+      security: [{ sessionCookie: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Decision saved }
+        '400': { description: Reason missing or too short }
+        '403': { description: Staff only }
+        '404': { description: Listing not found in a state that allows this decision }
   /api/care-centers:
     get:
       tags: [Care]

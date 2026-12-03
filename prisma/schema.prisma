@@ -23,6 +23,11 @@ enum PetSpecies {
   OTHER
 }
 
+// OWNED = a private "My pets" profile. REHOME = an animal being given away; created only by the Rehome form, never listed in My pets.
+enum PetProfileKind {
+  OWNED
+  REHOME
+}
 enum PetSex {
   MALE
   FEMALE
@@ -158,11 +163,12 @@ model Pet {
   vaccinations  Json        @default("[]")
   photoKeys     String[]    @default([])
   isArchived    Boolean     @default(false)
+  profileKind   PetProfileKind @default(OWNED)
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
   listings      AdoptionListing[]
   reminders     Reminder[]
-  @@index([ownerId, isArchived])
+  @@index([ownerId, isArchived, profileKind])
 }
 
 model AdoptionListing {
@@ -178,6 +184,10 @@ model AdoptionListing {
   countryCode     String        @db.Char(2)
   adoptionDetails String?       @db.Text
   contactEmail    String?
+  contactPhone    String?       @db.VarChar(16)
+  rejectionReason String?       @db.VarChar(500)
+  neutered        Boolean?
+  vaccinated      Boolean?
   publishedAt     DateTime?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
@@ -289,6 +299,7 @@ model Order {
   carrier               String?
   expiresAt             DateTime?
   stockReserved         Boolean     @default(false)
+  attentionNote         String?     @db.VarChar(300)
   createdAt             DateTime    @default(now())
   updatedAt             DateTime    @updatedAt
   items                 OrderItem[]

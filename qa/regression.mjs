@@ -4,6 +4,7 @@
 //
 //   BASE=http://localhost:3100 DATABASE_URL=postgresql://…/dodoo_qa node qa/regression.mjs
 import pg from "pg";
+import sharp from "sharp";
 
 const BASE = process.env.BASE ?? "http://localhost:3100";
 const MAILPIT = process.env.MAILPIT ?? "http://localhost:8025";
@@ -95,12 +96,20 @@ const pet = (await A.c.post("/api/pets", { name: "Tom & Jerry", species: "DOG", 
   check("D-21", "PATCH response has no ownerId/microchipId/medicalNotes", r.status === 200 && !("ownerId" in r.json.data) && !("medicalNotes" in r.json.data) && !("microchipId" in r.json.data));
 }
 
-// ---------- D-05 duplicate listing ----------
-const listing = (await A.c.post("/api/adoption", { petId: pet.id, title: "Tom needs a home", story: "A very good and gentle companion looking for a loving family.", city: "Colombo", countryCode: "LK" })).json.data;
+// ---------- D-05 a private pet can no longer be turned into an adoption ad; listings come from the Rehome form ----------
+const jpeg = await sharp({ create: { width: 200, height: 150, channels: 3, background: "#88aa44" } }).jpeg().toBuffer();
 {
-  const again = await A.c.post("/api/adoption", { petId: pet.id, title: "Tom needs a home 2", story: "A very good and gentle companion looking for a loving family.", city: "Colombo", countryCode: "LK" });
-  check("D-05", "second active listing for the same pet is blocked", again.status === 409, String(again.status));
+  const old = await A.c.post("/api/adoption", { petId: pet.id, title: "Tom needs a home", story: "A very good and gentle companion looking for a loving family.", city: "Colombo", countryCode: "LK" });
+  check("D-05", "the old 'list my private pet' route is gone (405)", old.status === 405 || old.status === 404, String(old.status));
 }
+const listing = await (async () => {
+  const fd = new FormData();
+  fd.append("data", JSON.stringify({ name: "Tom (rehome)", species: "DOG", sex: "MALE", breed: "Beagle", weightKg: 9.5, birthYear: 2023, birthMonth: 3, birthDay: null, title: "Tom needs a home", story: "A very good and gentle companion looking for a loving family.", adoptionDetails: null, city: "Colombo", contactPhone: "071 906 2507", neutered: "YES", vaccinated: "YES", consent: true }));
+  fd.append("photos", new File([jpeg], "tom.jpg", { type: "image/jpeg" }));
+  const r = await A.c.req("POST", "/api/rehome", fd);
+  check("D-05", "a listing is created by the Rehome form (201, PENDING_REVIEW)", r.status === 201 && r.json?.data?.status === "PENDING_REVIEW", String(r.status));
+  return r.json.data;
+})();
 // No admin approval screen yet: publish directly in the QA database.
 await db.query(`UPDATE "AdoptionListing" SET status='PUBLISHED', "publishedAt"=now() WHERE id=$1`, [listing.id]);
 
@@ -121,11 +130,14 @@ await db.query(`UPDATE "AdoptionListing" SET status='PUBLISHED', "publishedAt"=n
   check("D-02", "owner gets an email", mail);
 }
 
-// ---------- D-05 archive removes listing ----------
+// ---------- D-05 archive / withdraw ----------
 {
   await A.c.del(`/api/pets/${pet.id}`);
+  const stillThere = await new Client().get("/api/adoption");
+  check("D-05", "archiving the private pet does not touch the separate rehome listing", stillThere.json.data.some((l) => l.id === listing.id));
+  await A.c.del(`/api/adoption/${listing.id}`);
   const list = await new Client().get("/api/adoption");
-  check("D-05", "archived pet disappears from public adoption list", !list.json.data.some((l) => l.id === listing.id));
+  check("D-05", "withdrawing the listing removes it from the public adoption list", !list.json.data.some((l) => l.id === listing.id));
 }
 
 // ---------- D-04 newsletter ----------
@@ -170,6 +182,9 @@ await db.query(`UPDATE "AdoptionListing" SET status='PUBLISHED', "publishedAt"=n
 
 // ---------- D-07 care centers ----------
 {
+  const hours = JSON.stringify({ mon: "08:00-20:00", tue: "08:00-20:00", wed: "08:00-20:00", thu: "08:00-20:00", fri: "08:00-20:00", sat: "09:00-17:00", sun: "Closed" });
+  for (const [i, [name, address, city, lat, lng]] of [["QA Paws Clinic", "12 Example Mawatha, Colombo 00700", "Colombo", 6.9061, 79.8653], ["QA Colombo Fort Vets", "5 Test Street, Colombo 00100", "Colombo", 6.9344, 79.8428], ["QA Kandy Vets", "9 Demo Road, Kandy 20000", "Kandy", 7.2906, 80.6337]].entries())
+    await db.query(`INSERT INTO "Provider" (id, name, type, address, city, "countryCode", phone, services, "openingHours", latitude, longitude, "verifiedAt", "isActive", "updatedAt") VALUES ($1,$2,'VETERINARY',$3,$4,'LK','+94 11 000 000'||$5,ARRAY['Check-ups'],$6::jsonb,$7,$8,now(),true,now()) ON CONFLICT (id) DO NOTHING`, [`qa-reg-provider-${i}`, name, address, city, String(i), hours, lat, lng]);
   const pc = await new Client().get("/api/care-centers?q=00700");
   check("D-07", "postcode search finds a provider", pc.json?.data?.length >= 1, String(pc.json?.data?.length));
   const near = await new Client().get("/api/care-centers?lat=6.9271&lng=79.8612");
@@ -199,7 +214,12 @@ await db.query(`UPDATE "User" SET role='ADMIN' WHERE email=$1`, [E.email]);
 
 // ---------- Req 3: admin review ----------
 const petC = (await C.c.post("/api/pets", { name: "Rex", species: "DOG" })).json.data;
-const listC = (await C.c.post("/api/adoption", { petId: petC.id, title: "Rex needs a home", story: "Rex is a calm and friendly dog who loves walks and naps.", city: "Kandy", countryCode: "LK" })).json.data;
+const listC = await (async () => {
+  const fd = new FormData();
+  fd.append("data", JSON.stringify({ name: "Rex (rehome)", species: "DOG", sex: "MALE", breed: null, weightKg: null, birthYear: 2022, birthMonth: 6, birthDay: null, title: "Rex needs a home", story: "Rex is a calm and friendly dog who loves walks and naps.", adoptionDetails: null, city: "Kandy", contactPhone: "0771234567", neutered: "UNSURE", vaccinated: "UNSURE", consent: true }));
+  fd.append("photos", new File([jpeg], "rex.jpg", { type: "image/jpeg" }));
+  return (await C.c.req("POST", "/api/rehome", fd)).json.data;
+})();
 {
   check("REQ-3", "non-staff cannot open the review queue", (await C.c.get("/api/admin/listings")).status === 403);
   const queue = await E.c.get("/api/admin/listings");
@@ -243,11 +263,13 @@ const listC = (await C.c.post("/api/adoption", { petId: petC.id, title: "Rex nee
   check("REQ-6", "only the owner can complete an adoption", notOwner.status === 404);
   const r = await C.c.post(`/api/adoption/${listC.id}/complete`, { inquiryId: inq.json.data.id });
   check("REQ-6", "owner completes adoption", r.status === 200, String(r.status));
+  const movedId = (await db.query(`SELECT "petId" FROM "AdoptionListing" WHERE id=$1`, [listC.id])).rows[0].petId;
   const dPets = (await D.c.get("/api/pets")).json.data;
   const cPets = (await C.c.get("/api/pets")).json.data;
-  check("REQ-6", "pet profile moved to the adopter (with records)", dPets.some((p) => p.id === petC.id && p.allergies[0] === "chicken") && !cPets.some((p) => p.id === petC.id));
+  check("REQ-6", "the rehomed animal moved to the adopter as a normal private pet", dPets.some((p) => p.id === movedId) && !cPets.some((p) => p.id === movedId));
+  check("REQ-6", "the owner's private profile (with its health records) stays with the owner", cPets.some((p) => p.id === petC.id && p.allergies[0] === "chicken") && !dPets.some((p) => p.id === petC.id));
   check("REQ-6", "adopted listing is no longer public", !(await new Client().get("/api/adoption")).json.data.some((l) => l.id === listC.id));
-  check("REQ-6", "reminders moved too", (await D.c.get(`/api/pets/${petC.id}/reminders`)).json?.data?.length >= 1);
+  check("REQ-6", "the adopter cannot see the owner's private reminders (404)", (await D.c.get(`/api/pets/${petC.id}/reminders`)).status === 404);
 }
 
 // ---------- Req 8 / 10: assistant with photos ----------
@@ -278,13 +300,16 @@ const listC = (await C.c.post("/api/adoption", { petId: petC.id, title: "Rex nee
   const md5 = (x) => crypto.createHash("md5").update(x).digest("hex").toUpperCase();
   const secret = process.env.PAYHERE_MERCHANT_SECRET;
   const F = await verifiedUser("ShopperF");
+  // A fresh throw-away database has no shop products (the real seed is never run), so create one.
+  for (let n = 0; n < 4; n++) await db.query(`INSERT INTO "Product" (id, slug, name, description, category, currency, "priceMinor", "stockQuantity", "isPublished", "updatedAt") VALUES ($1,$1,$2,'Regression test product','Food','LKR',250000,100,true,now()) ON CONFLICT (id) DO UPDATE SET "stockQuantity"=100, "isPublished"=true`, [`qa-reg-product-${run}-${n}`, `Regression Treats ${n}`]);
   const products = (await new Client().get("/api/products")).json.data;
-  const product = products[0];
+  const product = products.find((p) => p.id === `qa-reg-product-${run}-0`) ?? products[0];
   const shipping = { firstName: "Q", lastName: "A", phone: "077 123 4567", address: "1 Test Road", district: "Colombo", city: "Colombo" };
   const stockOf = async (id) => (await db.query(`SELECT "stockQuantity" FROM "Product" WHERE id=$1`, [id])).rows[0].stockQuantity;
   const orderBody = (qty, over = {}, id = product.id) => ({ items: [{ productId: id, quantity: qty, priceMinor: 1 }], shipping: { ...shipping, ...over } });
   const notify = (f, status = "2", sig) => fetch(`${BASE}/api/payments/payhere/notify`, { method: "POST", body: new URLSearchParams({ merchant_id: f.merchant_id, order_id: f.order_id, payment_id: "pay-" + f.order_id, payhere_amount: f.amount, payhere_currency: f.currency, status_code: status, md5sig: sig ?? md5(f.merchant_id + f.order_id + f.amount + f.currency + status + md5(secret)) }) });
 
+  await db.query(`UPDATE "DeliveryRate" SET active=true, "feeMinor"=NULL`);
   check("REQ-2", "checkout needs sign-in (401)", (await new Client().post("/api/orders", orderBody(1))).status === 401);
   check("REQ-2", "delivery rates list the 25 districts", (await new Client().get("/api/delivery-rates")).json.data.length === 25);
   for (const bad of ["0112345678", "12345", "+94 66 123 4567", "07712345"]) check("REQ-2", `bad mobile "${bad}" rejected (400)`, (await F.c.post("/api/orders", orderBody(1, { phone: bad }))).status === 400);

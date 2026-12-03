@@ -2,15 +2,26 @@ import type { Prisma } from "@/src/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { sendEmail, escapeHtml } from "@/lib/email";
 
+export type OrderStatusName = "PENDING" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED";
+/**
+ * The ONLY allowed order moves. PAID is never a target here: it only ever comes from PayHere's verified server notification.
+ * Nothing can be processed, shipped or delivered unless it was PAID first. The admin API and the admin screen both use this table.
+ */
+export const ORDER_MOVES: Record<OrderStatusName, OrderStatusName[]> = {
+  PENDING: ["CANCELLED"],
+  PAID: ["PROCESSING", "CANCELLED", "REFUNDED"],
+  PROCESSING: ["SHIPPED", "CANCELLED", "REFUNDED"],
+  SHIPPED: ["DELIVERED", "REFUNDED"],
+  DELIVERED: ["REFUNDED"],
+  CANCELLED: ["REFUNDED"],
+  REFUNDED: []
+};
+/** Moves the admin may make right now. A cancelled order can only be refunded if it was actually paid (late payment). */
+export const allowedMoves = (status: OrderStatusName, providerReference: string | null) =>
+  ORDER_MOVES[status].filter((m) => !(status === "CANCELLED" && m === "REFUNDED" && !providerReference));
+
 /** Reserved stock is held for this long while the customer pays. */
 export const RESERVE_MINUTES = 30;
-
-/** Sri Lankan mobile numbers only: 07XXXXXXXX or +947XXXXXXXX (spaces and hyphens allowed). Returns +947XXXXXXXX or null. */
-export function normalizeLkMobile(input: string): string | null {
-  const cleaned = input.replace(/[\s-]/g, "");
-  if (!/^(?:\+94|0)7\d{8}$/.test(cleaned)) return null;
-  return `+94${cleaned.slice(cleaned.startsWith("+94") ? 3 : 1)}`;
-}
 
 /** Delivery fee for a district: its own fee, or SHIPPING_FEE_MINOR when none is set. Null for unknown/inactive districts. */
 export async function deliveryFeeMinor(district: string): Promise<number | null> {
@@ -28,6 +39,31 @@ export async function releaseReservedStock(tx: Prisma.TransactionClient, orderId
   for (const item of items) if (item.productId) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.quantity } } });
   return true;
 }
+
+let lastExpiryRun = 0;
+/**
+ * Cancels unpaid orders whose reservation has run out and gives their stock back. Safe to call from anywhere, any number of times.
+ * Called lazily (at most once a minute per server process) by checkout, the shop, the admin order list and the landing page, so abandoned
+ * checkouts release their stock even when no scheduler calls /api/cron/orders. The cron route calls it with force=true.
+ */
+export async function expireStaleOrders({ force = false }: { force?: boolean } = {}): Promise<number> {
+  if (!force && Date.now() - lastExpiryRun < 60_000) return 0;
+  lastExpiryRun = Date.now();
+  const due = await prisma.order.findMany({ where: { status: "PENDING", expiresAt: { lt: new Date() } }, select: { id: true } });
+  let cancelled = 0;
+  for (const { id } of due) {
+    await prisma.$transaction(async (tx) => {
+      const done = await tx.order.updateMany({ where: { id, status: "PENDING" }, data: { status: "CANCELLED" } });
+      if (!done.count) return;
+      await releaseReservedStock(tx, id);
+      cancelled++;
+    });
+  }
+  return cancelled;
+}
+
+/** A customer may have this many unpaid, unexpired orders at once (stops one person locking all the stock). */
+export const MAX_OPEN_ORDERS = 3;
 
 export async function sendPaidEmail(orderId: string) {
   const order = await prisma.order.findUnique({ where: { id: orderId }, include: { items: true, user: { select: { email: true, name: true } } } });

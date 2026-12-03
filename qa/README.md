@@ -16,3 +16,17 @@ The full report (defects, requirement coverage, regression checklist) is the "Do
 ## Added 2026-12-03
 - `regression.mjs` now has 73 checks (contact form: validation, rate limit, staff-only inbox). `ui-test.mjs`: 65 flow tests (CT1/CT2 contact form + admin inbox) and a 71-control sweep (links with `data-action` are clicked, not just checked).
 - Results of the last run: API 73/73, flows 65/65, sweep 71/71 OK, accessibility audit 0 problems.
+
+## Added 2026-12-04: pets, adoption, payments, HTTPS
+
+All of these use the throw-away database `dodoo_qa` (never the real one) and a QA server on port 3100. Build the QA server with `APP_URL=http://localhost:3100 BETTER_AUTH_URL=http://localhost:3100 npm run build` (the CSP is fixed at build time and an https APP_URL would add `upgrade-insecure-requests`).
+
+| File | What it proves | Command |
+|---|---|---|
+| `pets-adoption.mjs` | private pets, photos, rehome form, moderation, privacy, separation, adoption completion (95 checks) | `BASE=… DATABASE_URL=…dodoo_qa UPLOAD_DIR=./data/qa-uploads node qa/pets-adoption.mjs` |
+| `payments.mjs` | checkout, forged and replayed notifications, stock, expiry, delivery rule, the full journey with the real simulator script (56 checks) | `… QA_MERCHANT_ID=… QA_SECRET=… QA_CRON_SECRET=… node qa/payments.mjs` |
+| `ui-test.mjs <absolute outDir> pa` | browser flows PA0-PA17 at 390 and 1280 px (forms, photos, rehome, admin, payment return, admin orders) | `node --experimental-websocket qa/ui-test.mjs "$(pwd -W)/qa/screens/pets-adoption" pa` |
+| `https-check.mjs`, `https-cookies.mjs`, `https-production.mjs` | the https page loads without a certificate error, cookie flags, production headers and the refusal to start on an http APP_URL | see the header of each file |
+| `copy-sample-data.sh` | copies only the sample rows from the dev database into `dodoo_qa` (we never run `db:seed`) | `bash qa/copy-sample-data.sh` |
+
+Notes: `regression.mjs` and the `flows` mode are not repeatable on the same database; recreate `dodoo_qa` (`DROP DATABASE … WITH (FORCE)`, `prisma migrate deploy`, `copy-sample-data.sh`) before each full run. The browser harness needs an absolute output folder.

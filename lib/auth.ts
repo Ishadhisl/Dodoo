@@ -17,12 +17,33 @@ const trustedProxies = list(process.env.TRUSTED_PROXIES);
 if (!secret && process.env.NODE_ENV === "production") {
   throw new Error("BETTER_AUTH_SECRET must be configured in production.");
 }
+// HTTPS in production: browsers label http pages "Not secure", cookies must be Secure, and PayHere needs a public https notify_url.
+// next build also loads this file, so the check is skipped during the build step only. localhost stays allowed for local production builds.
+if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
+  for (const [name, value] of [["APP_URL", appUrl], ["BETTER_AUTH_URL", process.env.BETTER_AUTH_URL ?? appUrl]] as const) {
+    const ok = /^https:\/\//i.test(value) || /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(value);
+    if (!ok) throw new Error(`${name} must start with https:// in production (it is ${value}). Set it to your real https domain, see docs/DEPLOY-HTTPS.md.`);
+  }
+}
+
+// Origins the browser may use when it talks to the auth API (Better Auth rejects every other Origin with "Invalid origin").
+// This stays an explicit allow-list: APP_URL, optional TRUSTED_ORIGINS (comma separated), and, outside production only,
+// the local addresses a developer can open the site on. A "*" is never accepted.
+const DEV_ORIGINS = ["https://dodoo.local:3000", "http://dodoo.local:3000", "https://localhost:3000", "http://localhost:3000", "https://127.0.0.1:3000", "http://127.0.0.1:3000"];
+function toOrigin(value: string): string | null {
+  if (value.includes("*")) { console.warn(`[auth] Ignoring trusted origin "${value}": wildcards are not allowed.`); return null; }
+  try { return new URL(value).origin; } catch { console.warn(`[auth] Ignoring trusted origin "${value}": not a valid URL.`); return null; }
+}
+const trustedOrigins = [...new Set(
+  [appUrl, ...(list(process.env.TRUSTED_ORIGINS) ?? []), ...(process.env.NODE_ENV === "production" ? [] : DEV_ORIGINS)]
+    .map(toOrigin).filter((o): o is string => !!o)
+)];
 
 export const auth = betterAuth({
   appName: "Dodoo",
   baseURL: process.env.BETTER_AUTH_URL ?? appUrl,
   secret: secret ?? "local-development-only-secret-change-before-deploy-123456",
-  trustedOrigins: [appUrl],
+  trustedOrigins,
   database: prismaAdapter(prisma, { provider: "postgresql" }),
   emailAndPassword: {
     enabled: true,

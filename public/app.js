@@ -21,9 +21,10 @@
     catch { return `${currency} ${(minor / 100).toFixed(2)}`; }
   }
   async function api(url, options = {}) {
-    const response = await fetch(url, { cache: 'no-store', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
+    const isJson = typeof options.body === 'string';
+    const response = await fetch(url, { cache: 'no-store', ...options, headers: { ...(isJson ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(result.message || result.error || 'Something went wrong. Please try again.'), { status: response.status });
+    if (!response.ok) throw Object.assign(new Error(result.message || result.error || 'Something went wrong. Please try again.'), { status: response.status, fields: result.fields || null });
     return result;
   }
 
@@ -42,9 +43,12 @@
 
   // ---------- dialogs (D-11) ----------
   let lastFocus = null;
+  const modalCleanups = [];
+  const runCleanups = () => { modalCleanups.splice(0).forEach((fn) => { try { fn(); } catch { /* ignore */ } }); };
   const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
   function modal(content) {
+    runCleanups();
     const root = $('#modal-root');
     if (!root.firstChild) lastFocus = document.activeElement;
     const titled = content.replace('<h2>', '<h2 id="modal-title">');
@@ -77,6 +81,7 @@
     });
   }
   function closeModal() {
+    runCleanups();
     $('#modal-root').innerHTML = '';
     if (lastFocus && document.contains(lastFocus)) lastFocus.focus();
     lastFocus = null;
@@ -196,7 +201,6 @@
       button.disabled = true; status.textContent = 'Preparing your order…';
       try {
         const { data } = await api('/api/orders', { method: 'POST', body: JSON.stringify({ items: cart.map((i) => ({ productId: i.key, quantity: i.qty })), shipping: f }) });
-        localStorage.setItem('dodoo-pending-order', data.orderId);
         const pay = document.createElement('form');
         pay.method = 'POST'; pay.action = data.checkout.action; pay.hidden = true;
         for (const [k, v] of Object.entries(data.checkout.fields)) { const input = document.createElement('input'); input.type = 'hidden'; input.name = k; input.value = v; pay.append(input); }
@@ -204,20 +208,28 @@
       } catch (error) { status.textContent = error.message; button.disabled = false; }
     });
   }
+  const ORDER_TEXT = { PENDING: 'Waiting for payment', PAID: 'Paid', PROCESSING: 'Packing your order', SHIPPED: 'Shipped', DELIVERED: 'Delivered', CANCELLED: 'Cancelled', REFUNDED: 'Refunded' };
   async function ordersModal() {
     modal(`<div class="eyebrow">YOUR ORDERS <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>My orders</h2><p id="orders-status">Loading…</p><div class="inbox-list" id="orders-list"></div>`);
     try {
       const { data } = await api('/api/orders');
       const list = $('#orders-list'); if (!list) return;
       $('#orders-status').textContent = data.length ? '' : 'No orders yet.';
-      list.innerHTML = data.map((o) => `<article class="inbox-item"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong><small> · ${escapeText(new Date(o.createdAt).toLocaleDateString())} · ${escapeText(o.status.toLowerCase())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><small>Delivery ${escapeText(formatPrice(o.shippingMinor || 0, o.currency))}</small><br><strong>${escapeText(formatPrice(o.totalMinor, o.currency))}</strong>${o.trackingNumber ? `<p>Tracking: ${escapeText(o.carrier || 'courier')} ${escapeText(o.trackingNumber)}</p>` : ''}</article>`).join('');
+      list.innerHTML = data.map((o) => {
+        const a = o.shippingAddress || {};
+        const where = [[a.firstName, a.lastName].filter(Boolean).join(' '), a.address, [a.city, a.postalCode].filter(Boolean).join(' '), a.district].filter(Boolean).join(', ');
+        const note = o.status === 'PENDING' ? '<p class="modal-note">Not paid yet. Nothing will be sent until payment is confirmed.</p>'
+          : o.status === 'PAID' ? '<p class="modal-note">Payment received. We will pack it soon.</p>'
+          : o.status === 'CANCELLED' ? '<p class="modal-note">This order was cancelled and nothing is being sent.</p>' : '';
+        return `<article class="inbox-item"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong> <span class="status-pill status-${escapeText(o.status.toLowerCase())}">${escapeText(ORDER_TEXT[o.status] || o.status)}</span><small> · ${escapeText(new Date(o.createdAt).toLocaleDateString())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><small>Delivery ${escapeText(formatPrice(o.shippingMinor || 0, o.currency))}</small><br><strong>${escapeText(formatPrice(o.totalMinor, o.currency))}</strong>${where ? `<p>Deliver to: ${escapeText(where)}${a.phone ? ` · ${escapeText(a.phone)}` : ''}</p>` : ''}${note}${o.trackingNumber ? `<p>Shipped with ${escapeText(o.carrier || 'courier')}. Tracking number: <strong>${escapeText(o.trackingNumber)}</strong></p>` : ''}</article>`;
+      }).join('');
     } catch (error) { $('#orders-status').textContent = error.message; }
   }
 
   // ---------- account ----------
   function drawOwnedPets(all = []) {
     const dash = $('#pets-dashboard'); if (!dash) return;
-    dash.innerHTML = all.map((p) => `<button type="button" class="owned-pet" data-pet="${escapeText(p.id)}" aria-label="Open ${escapeText(p.name)}'s profile"><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-paw"/></svg></span><div><strong>${escapeText(p.name)}</strong><small>${escapeText([p.species, p.breed].filter(Boolean).join(' · '))}</small></div></button>`).join('') + `<button type="button" class="add-pet-card" data-action="add-pet"><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></span>Add a pet</button>`;
+    dash.innerHTML = all.map((p) => `<button type="button" class="owned-pet" data-pet="${escapeText(p.id)}" aria-label="Open ${escapeText(p.name)}'s profile"><span aria-hidden="true">${p.photos && p.photos[0] ? `<img src="${escapeText(p.photos[0])}" alt="" width="48" height="48">` : '<svg class="icon" aria-hidden="true"><use href="#i-paw"/></svg>'}</span><div><strong>${escapeText(p.name)}</strong><small>${escapeText([p.species, p.breed].filter(Boolean).join(' · '))}</small></div></button>`).join('') + `<button type="button" class="add-pet-card" data-action="add-pet"><span aria-hidden="true"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></span>Add a pet</button>`;
   }
   async function loadAccount() {
     try {
@@ -260,7 +272,10 @@
         closeModal(); await loadAccount(); showToast('You’re signed in. Welcome back!');
         if (afterSignIn) { const next = afterSignIn; afterSignIn = null; next(); } else if (isStaff()) adminModal();
       } catch (error) {
-        status.textContent = error.status === 403 && /verif/i.test(error.message)
+        // Better Auth answers "Invalid origin" when the page was opened from an address Dodoo does not trust (an old http:// bookmark, a LAN address...).
+        status.textContent = /invalid origin/i.test(error.message || '')
+          ? 'This page is opened from an address Dodoo does not recognise. Please open https://dodoo.local:3000 and try again.'
+          : error.status === 403 && /verif/i.test(error.message)
           ? 'Your email isn’t verified yet. We just sent a new verification link to your inbox — open it (check spam too), then sign in again.'
           : (error.message || 'Sign-in is not available right now.');
         button.disabled = false; button.innerHTML = `${signup ? 'Create account' : 'Sign in'} <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span>`;
@@ -285,43 +300,388 @@
     });
   }
 
-  // ---------- pets ----------
+  // ---------- forms: inline validation + photo pickers (shared by every pet / rehome form) ----------
+  // The rules below mirror lib/pet-input.ts. The server checks everything again.
+  const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+  const MAX_PHOTOS = 5;
+  const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+  const PRICE_RE = /(?:^|[^a-z0-9])(?:rs\.?|lkr|රු\.?)\s*\d/i;
+  const NO_PRICE = 'Please remove prices. Adoption on Dodoo is free.';
+  const FIELD_ALIAS = { birthMonth: 'birthYear', birthDay: 'birthYear', birthDate: 'birthYear' };
   const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-  function birthDateFields() {
-    const y = new Date().getFullYear();
-    const years = Array.from({ length: 31 }, (_, i) => y - i);
-    return `<fieldset class="date-fields"><legend>Birth date, if known</legend><div class="date-row"><select name="by_year" aria-label="Year"><option value="">Year</option>${years.map((v) => `<option>${v}</option>`).join('')}</select><select name="by_month" aria-label="Month"><option value="">Month</option>${MONTH_NAMES.map((m, i) => `<option value="${i + 1}">${m}</option>`).join('')}</select><select name="by_day" aria-label="Day"><option value="">Day</option>${Array.from({ length: 31 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div><input type="hidden" name="birthDate"><p class="modal-note" id="birth-note" aria-live="polite"></p></fieldset>`;
+  const SPECIES_OPTIONS = [['DOG', 'Dog'], ['CAT', 'Cat'], ['BIRD', 'Bird'], ['SMALL_ANIMAL', 'Small animal'], ['REPTILE', 'Reptile'], ['OTHER', 'Other']];
+  const SEX_LABEL = { MALE: 'Male', FEMALE: 'Female', UNKNOWN: 'Not sure' };
+  const noAngle = (s) => !/[<>]/.test(s);
+  function normalizeLkMobile(value) {
+    const c = String(value).replace(/[\s-]/g, '');
+    return /^(?:\+94|0)7\d{8}$/.test(c) ? `+94${c.slice(c.startsWith('+94') ? 3 : 1)}` : null;
   }
-  function wireBirthDate(form) {
-    const sel = (n) => form.querySelector(`[name=${n}]`);
+  const fieldBox = (name, label, control, hint = '') => `<label>${label}${control}${hint ? `<small class="field-hint">${hint}</small>` : ''}<small class="field-error" id="err-${name}" role="alert"></small></label>`;
+  const SVG_PLUS = '<svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>';
+  const SVG_CLOSE = '<svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>';
+  const SVG_ARROW = '<svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg>';
+
+  function setFieldError(form, rawName, message) {
+    const name = FIELD_ALIAS[rawName] || rawName;
+    const out = form.querySelector(`#err-${name}`);
+    const control = form.querySelector(`[name="${name}"]`);
+    if (out) out.textContent = message || '';
+    if (control) {
+      if (message) { control.setAttribute('aria-invalid', 'true'); control.setAttribute('aria-describedby', `err-${name}`); }
+      else control.removeAttribute('aria-invalid');
+    }
+  }
+  // Shows { fieldName: message } under the fields, focuses the first invalid one. Returns true when there is nothing to show.
+  function showErrors(form, errors) {
+    $$('.field-error', form).forEach((s) => { s.textContent = ''; });
+    $$('[aria-invalid]', form).forEach((c) => c.removeAttribute('aria-invalid'));
+    const entries = Object.entries(errors || {});
+    for (const [name, message] of entries) setFieldError(form, name, message);
+    const bad = $('[aria-invalid="true"]', form);
+    if (bad) { bad.focus(); return false; }
+    if (entries.length) { const st = $('.modal-status', form); if (st) st.textContent = entries[0][1]; return false; }
+    return true;
+  }
+  // An error disappears as soon as the user edits that field.
+  function liveClear(form) {
+    const clear = (e) => { if (e.target.name && e.target.type !== 'file') setFieldError(form, e.target.name, ''); };
+    form.addEventListener('input', clear);
+    form.addEventListener('change', clear);
+  }
+  const formValues = (form) => { const o = {}; for (const [k, v] of new FormData(form)) if (typeof v === 'string') o[k] = v.trim(); return o; };
+  // Disables the submit button while sending; server field errors are shown inline, anything else in the status line.
+  async function withSubmit(form, work) {
+    const button = $('button[type="submit"]', form), status = $('.modal-status', form);
+    if (button) button.disabled = true;
+    if (status) status.textContent = '';
+    try { return await work(); }
+    catch (error) {
+      if (error.fields) showErrors(form, error.fields);
+      else if (status) status.textContent = error.message || 'Something went wrong. Please try again.';
+      return undefined;
+    } finally { if (button) button.disabled = false; }
+  }
+
+  function birthFields(pet, { approximate = false } = {}) {
+    const now = new Date().getFullYear();
+    const d = pet && pet.birthDate ? new Date(pet.birthDate) : null;
+    const cy = d ? d.getUTCFullYear() : undefined, cm = d ? d.getUTCMonth() + 1 : undefined;
+    const cd = d && !(approximate && d.getUTCDate() === 1) ? d.getUTCDate() : undefined;
+    const sel = (v, cur) => (cur !== undefined && String(v) === String(cur) ? ' selected' : '');
+    const years = Array.from({ length: 41 }, (_, i) => now - i);
+    return `<fieldset class="date-fields"><legend>${approximate ? 'Approximate birth date' : 'Birth date, if known'}</legend><div class="date-row"><select name="birthYear" aria-label="Year"><option value="">Year</option>${years.map((v) => `<option${sel(v, cy)}>${v}</option>`).join('')}</select><select name="birthMonth" aria-label="Month"><option value="">Month</option>${MONTH_NAMES.map((m, i) => `<option value="${i + 1}"${sel(i + 1, cm)}>${m}</option>`).join('')}</select><select name="birthDay" aria-label="Day"><option value="">${approximate ? 'Day (optional)' : 'Day'}</option>${Array.from({ length: 31 }, (_, i) => `<option${sel(i + 1, cd)}>${i + 1}</option>`).join('')}</select></div><small class="field-error" id="err-birthYear" role="alert"></small></fieldset>`;
+  }
+  // Days that do not exist in the chosen month are switched off.
+  function wireBirthDays(form) {
     const sync = () => {
-      const y = +sel('by_year').value, m = +sel('by_month').value, dayEl = sel('by_day');
-      if (y && m) { const max = new Date(y, m, 0).getDate(); [...dayEl.options].forEach((o) => { if (o.value) { o.disabled = +o.value > max; o.hidden = +o.value > max; } }); if (+dayEl.value > max) dayEl.value = ''; }
-      const d = +dayEl.value, note = form.querySelector('#birth-note'), hidden = form.querySelector('[name=birthDate]');
-      hidden.value = ''; note.textContent = '';
-      if (y && m && d) {
-        const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        if (new Date(`${iso}T00:00:00Z`) > new Date()) { note.textContent = 'Birth date can’t be in the future.'; return; }
-        hidden.value = iso;
-      } else if (y || m || d) note.textContent = 'Pick the year, month and day — or leave all three empty.';
+      const y = +form.birthYear.value, m = +form.birthMonth.value, dayEl = form.birthDay;
+      const max = y && m ? new Date(y, m, 0).getDate() : 31;
+      [...dayEl.options].forEach((o) => { if (o.value) { o.disabled = +o.value > max; o.hidden = +o.value > max; } });
+      if (+dayEl.value > max) dayEl.value = '';
     };
-    ['by_year', 'by_month', 'by_day'].forEach((n) => sel(n).addEventListener('change', sync));
+    form.birthYear.addEventListener('change', sync); form.birthMonth.addEventListener('change', sync); sync();
   }
+  function birthProblem(v, required) {
+    const any = v.birthYear || v.birthMonth || v.birthDay;
+    if (required) { if (!v.birthYear) return 'Choose the year.'; if (!v.birthMonth) return 'Choose the month.'; }
+    else if (any && !(v.birthYear && v.birthMonth && v.birthDay)) return 'Pick the year, month and day, or leave all three empty.';
+    if (!any) return '';
+    const y = +v.birthYear, m = +v.birthMonth, dd = +v.birthDay || 1;
+    if (new Date(Date.UTC(y, m - 1, dd)).getUTCMonth() !== m - 1) return 'That day doesn’t exist in this month.';
+    if (new Date(Date.UTC(y, m - 1, dd)) > new Date()) return 'Birth date can’t be in the future.';
+    if (y < new Date().getFullYear() - 40) return 'Birth date can’t be more than 40 years ago.';
+    return '';
+  }
+  const birthIso = (v) => (v.birthYear && v.birthMonth && v.birthDay ? `${v.birthYear}-${String(v.birthMonth).padStart(2, '0')}-${String(v.birthDay).padStart(2, '0')}` : null);
+
+  function petFormFields(pet = {}, { rehome = false } = {}) {
+    const opt = (v, label, cur) => `<option value="${v}"${cur === v ? ' selected' : ''}>${label}</option>`;
+    const sexes = rehome ? '<option value="">Choose…</option>' : '';
+    const weight = pet.weightKg === null || pet.weightKg === undefined ? '' : String(Number(pet.weightKg));
+    return `${fieldBox('name', rehome ? 'Pet’s name' : 'Pet’s name', `<input name="name" autocomplete="off" placeholder="e.g. Milo" value="${escapeText(pet.name || '')}">`)}
+      ${fieldBox('species', 'Species', `<select name="species"><option value="">Choose one</option>${SPECIES_OPTIONS.map(([v, l]) => opt(v, l, pet.species)).join('')}</select>`)}
+      ${fieldBox('breed', 'Breed, if known', `<input name="breed" autocomplete="off" value="${escapeText(pet.breed || '')}">`)}
+      ${fieldBox('sex', 'Sex', `<select name="sex">${sexes}${opt('MALE', 'Male', pet.sex)}${opt('FEMALE', 'Female', pet.sex)}${opt('UNKNOWN', 'Not sure', rehome ? pet.sex : (pet.sex || 'UNKNOWN'))}</select>`)}
+      ${birthFields(pet, { approximate: rehome })}
+      ${fieldBox('weightKg', 'Weight in kg, if known', `<input name="weightKg" inputmode="decimal" autocomplete="off" placeholder="e.g. 12.5" value="${escapeText(weight)}">`)}`;
+  }
+  function petFieldErrors(v) {
+    const e = {};
+    if (!v.name) e.name = 'Enter a name.';
+    else if (v.name.length > 80) e.name = 'Use 80 characters or fewer.';
+    else if (!noAngle(v.name)) e.name = 'A name can’t contain < or >.';
+    if (!v.species) e.species = 'Choose a species.';
+    if (v.breed && v.breed.length > 100) e.breed = 'Breed must be 100 characters or fewer.';
+    else if (v.breed && !noAngle(v.breed)) e.breed = 'Breed can’t contain < or >.';
+    if (v.weightKg) {
+      if (!/^\d+(\.\d{1,2})?$/.test(v.weightKg)) e.weightKg = 'Enter the weight as a number with at most 2 decimals, e.g. 12.5.';
+      else if (+v.weightKg < 0.01) e.weightKg = 'Weight must be more than 0.';
+      else if (+v.weightKg > 500) e.weightKg = 'Weight must be 500 kg or less.';
+    }
+    return e;
+  }
+
+  // Photo picker for a NEW record: choose files, see thumbnails, upload after the record exists.
+  function photoPickerHtml({ min = 0, max = MAX_PHOTOS, label = 'Photos' } = {}) {
+    return `<div class="photo-field"><span class="field-label">${label} ${min ? `(at least ${min}, up to ${max})` : `(optional, up to ${max})`}</span><div class="photo-picker" data-max="${max}"><ul class="photo-thumbs" aria-label="Chosen photos"></ul><label class="button photo-add">${SVG_PLUS} Add photos<input type="file" name="photos" class="sr-file" accept="image/jpeg,image/png,image/webp" multiple></label><span class="photo-count" aria-live="polite"></span></div><small class="field-error" id="err-photos" role="alert"></small></div>`;
+  }
+  function wirePhotoPicker(form) {
+    const box = $('.photo-picker', form), max = +box.dataset.max;
+    const input = $('input[type=file]', box), list = $('.photo-thumbs', box), count = $('.photo-count', box), add = $('.photo-add', box);
+    const items = [];
+    const draw = () => {
+      list.innerHTML = items.map((it, i) => `<li class="photo-thumb"><img src="${escapeText(it.url)}" alt="Photo ${i + 1}"><button type="button" class="photo-remove" data-rm="${i}" aria-label="Remove photo ${i + 1}">${SVG_CLOSE}</button></li>`).join('');
+      count.textContent = `${items.length} / ${max}`;
+      add.hidden = items.length >= max;
+    };
+    input.addEventListener('change', () => {
+      const problems = [];
+      for (const file of [...input.files]) {
+        if (items.length >= max) { problems.push(`You can add up to ${max} photos.`); break; }
+        if (!PHOTO_TYPES.includes(file.type)) { problems.push(`${file.name}: use a JPG, PNG or WebP photo.`); continue; }
+        if (file.size > MAX_PHOTO_BYTES) { problems.push(`${file.name} is over 5 MB. Please choose a smaller one.`); continue; }
+        items.push({ file, url: URL.createObjectURL(file) });
+      }
+      input.value = '';
+      setFieldError(form, 'photos', problems.join(' '));
+      draw();
+    });
+    list.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rm]'); if (!b) return;
+      const [gone] = items.splice(+b.dataset.rm, 1); URL.revokeObjectURL(gone.url);
+      setFieldError(form, 'photos', ''); draw();
+    });
+    modalCleanups.push(() => items.forEach((i) => URL.revokeObjectURL(i.url)));
+    draw();
+    return { files: () => items.map((i) => i.file), count: () => items.length };
+  }
+
+  // Photo manager for an EXISTING record: every add / remove is sent to the server straight away.
+  function photoManagerHtml(max = MAX_PHOTOS, label = 'Photos') {
+    return `<div class="photo-field"><span class="field-label">${label}</span><div class="photo-manager" data-max="${max}"><ul class="photo-thumbs" aria-label="Current photos"></ul><label class="button photo-add">${SVG_PLUS} Add photos<input type="file" class="sr-file" accept="image/jpeg,image/png,image/webp" multiple></label><span class="photo-count" aria-live="polite"></span></div><p class="modal-status photo-status" role="status" aria-live="polite"></p></div>`;
+  }
+  function wirePhotoManager(root, { photos, uploadUrl, min = 0, onChange }) {
+    const box = $('.photo-manager', root), max = +box.dataset.max;
+    const list = $('.photo-thumbs', box), count = $('.photo-count', box), add = $('.photo-add', box), input = $('input[type=file]', box), status = $('.photo-status', root);
+    let current = [...photos];
+    const draw = () => {
+      list.innerHTML = current.map((u, i) => `<li class="photo-thumb"><img src="${escapeText(u)}" alt="Photo ${i + 1}"><button type="button" class="photo-remove" data-rm="${i}" aria-label="Remove photo ${i + 1}">${SVG_CLOSE}</button></li>`).join('');
+      count.textContent = `${current.length} / ${max}`;
+      add.hidden = current.length >= max;
+      if (onChange) onChange(current);
+    };
+    input.addEventListener('change', async () => {
+      const files = [...input.files]; input.value = '';
+      for (const [i, file] of files.entries()) {
+        if (current.length >= max) { status.textContent = `You can add up to ${max} photos.`; break; }
+        if (!PHOTO_TYPES.includes(file.type)) { status.textContent = `${file.name}: use a JPG, PNG or WebP photo.`; continue; }
+        if (file.size > MAX_PHOTO_BYTES) { status.textContent = `${file.name} is over 5 MB. Please choose a smaller one.`; continue; }
+        status.textContent = `Uploading photo ${i + 1} of ${files.length}…`;
+        try {
+          const fd = new FormData(); fd.append('file', file);
+          current = (await api(uploadUrl, { method: 'POST', body: fd })).data.photos; draw(); status.textContent = '';
+        } catch (error) { status.textContent = `${file.name}: ${error.message}`; }
+      }
+    });
+    list.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-rm]'); if (!b) return;
+      if (min && current.length <= min) { status.textContent = `Keep at least ${min} photo${min > 1 ? 's' : ''}. Add another one first.`; return; }
+      if (b.dataset.confirm !== 'yes') { b.dataset.confirm = 'yes'; b.classList.add('confirm'); b.setAttribute('aria-label', 'Tap again to remove this photo'); status.textContent = 'Tap the red button again to remove this photo.'; return; }
+      try { current = (await api(uploadUrl, { method: 'DELETE', body: JSON.stringify({ url: current[+b.dataset.rm] }) })).data.photos; draw(); status.textContent = ''; }
+      catch (error) { status.textContent = error.message; }
+    });
+    draw();
+  }
+
+  // ---------- pets: private profiles ("My pets") ----------
   function petModal() {
     // Ask for sign-in first so nothing typed is lost.
     if (!currentAccount) { requireSignIn('Sign in first to save a private pet profile.', petModal); return; }
-    modal(`<div class="eyebrow">YOUR LITTLE COMPANION <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Add your pet</h2><p>Start a happy little home for all their important details.</p><form class="modal-form" id="pet-form"><label>Pet's name<input name="name" required maxlength="80" placeholder="e.g. Milo"></label><label>Species<select name="species" required><option value="">Choose one</option><option value="DOG">Dog</option><option value="CAT">Cat</option><option value="BIRD">Bird</option><option value="SMALL_ANIMAL">Small animal</option><option value="REPTILE">Reptile</option><option value="OTHER">Other</option></select></label><label>Breed, if known<input name="breed" maxlength="100" placeholder="e.g. Mixed breed"></label>${birthDateFields()}<label>Weight in kg<input name="weightKg" type="number" min="0.1" max="500" step="0.1" placeholder="Optional"></label><button class="button button-dark" type="submit">Save pet securely <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="pet-status" role="status" aria-live="polite"></p></form>`);
-    wireBirthDate($('#pet-form'));
-    $('#pet-form').addEventListener('submit', async (e) => {
+    const dialog = modal(`<div class="eyebrow">YOUR LITTLE COMPANION <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Add your pet</h2><p>Start a happy little home for all their important details. Only you can see it.</p><form class="modal-form" id="pet-form" novalidate>${petFormFields()}${fieldBox('description', 'About them, if you like', '<textarea name="description" rows="3" placeholder="Favourite toy, quirks, routine…"></textarea>')}${photoPickerHtml({ min: 0 })}<button class="button button-dark" type="submit">Save pet <span aria-hidden="true">${SVG_ARROW}</span></button><p class="modal-status" id="pet-status" role="status" aria-live="polite"></p></form><p class="modal-note">Giving a pet away? <button type="button" class="text-link" data-open-rehome>Use Rehome a pet in Adoption.</button> Your private profile is never shown in Adoption.</p>`);
+    const form = $('#pet-form');
+    wireBirthDays(form); liveClear(form);
+    const picker = wirePhotoPicker(form);
+    $('[data-open-rehome]', dialog).addEventListener('click', () => rehomeModal());
+    form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      if ($('#birth-note').textContent) { $('#pet-status').textContent = $('#birth-note').textContent; return; }
-      const data = Object.fromEntries(new FormData(e.currentTarget));
-      const body = { name: data.name, species: data.species, breed: data.breed || undefined, weightKg: data.weightKg ? Number(data.weightKg) : undefined, birthDate: data.birthDate ? new Date(`${data.birthDate}T00:00:00Z`).toISOString() : undefined };
+      const v = formValues(form), errors = petFieldErrors(v);
+      if (v.description && v.description.length > 4000) errors.description = 'Keep this under 4000 characters.';
+      const bp = birthProblem(v, false); if (bp) errors.birthYear = bp;
+      if (!showErrors(form, errors)) return;
+      await withSubmit(form, async () => {
+        const body = { name: v.name, species: v.species, sex: v.sex || 'UNKNOWN', ...(v.breed ? { breed: v.breed } : {}), ...(v.weightKg ? { weightKg: Number(v.weightKg) } : {}), ...(v.description ? { description: v.description } : {}), ...(birthIso(v) ? { birthDate: new Date(`${birthIso(v)}T00:00:00Z`).toISOString() } : {}) };
+        const { data: pet } = await api('/api/pets', { method: 'POST', body: JSON.stringify(body) });
+        const failures = [], files = picker.files();
+        for (const [i, file] of files.entries()) {
+          $('#pet-status').textContent = `Uploading photo ${i + 1} of ${files.length}…`;
+          try { const fd = new FormData(); fd.append('file', file); await api(`/api/pets/${encodeURIComponent(pet.id)}/photo`, { method: 'POST', body: fd }); }
+          catch (error) { failures.push(`Photo ${i + 1} (${file.name}): ${error.message}`); }
+        }
+        await loadAccount();
+        if (!failures.length) { closeModal(); showToast(`${pet.name} is part of your Dodoo family!`); return; }
+        // The pet is saved. Say exactly which photos failed and where to add them again.
+        modal(`<div class="eyebrow">ALMOST THERE <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${escapeText(pet.name)} is saved</h2><p>Some photos could not be uploaded:</p><ul class="problem-list">${failures.map((f) => `<li>${escapeText(f)}</li>`).join('')}</ul><p>You can add them again from ${escapeText(pet.name)}’s profile.</p><div class="modal-actions"><button type="button" class="button button-dark" id="open-new-pet">Open ${escapeText(pet.name)}’s profile</button></div>`);
+        $('#open-new-pet').addEventListener('click', () => petDetailModal(pet.id));
+      });
+    });
+  }
+
+  async function petDetailModal(id) {
+    let pet;
+    try { pet = (await api(`/api/pets/${encodeURIComponent(id)}`)).data; } catch (error) { showToast(error.message); return; }
+    const vaccines = Array.isArray(pet.vaccinations) ? pet.vaccinations : [];
+    const today = new Date().toISOString().slice(0, 10);
+    const reminders = pet.reminders.map((r) => `<li><label><input type="checkbox" data-reminder="${escapeText(r.id)}" ${r.completedAt ? 'checked' : ''}> ${escapeText(new Date(r.dueAt).toLocaleDateString())} — ${escapeText(r.title)}</label> <button type="button" class="cart-remove" data-del-reminder="${escapeText(r.id)}">Delete</button></li>`).join('');
+    const dialog = modal(`<div class="eyebrow">${escapeText(pet.species.replace('_', ' '))} <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${escapeText(pet.name)}</h2>
+      <h3>Photos</h3>${photoManagerHtml(MAX_PHOTOS, 'Up to 5 photos, JPG, PNG or WebP')}
+      <h3>Details</h3>
+      <form class="modal-form" id="pet-details-form" novalidate>${petFormFields(pet)}${fieldBox('description', 'About them', `<textarea name="description" rows="3">${escapeText(pet.description || '')}</textarea>`)}<button class="button button-dark" type="submit">Save details</button><p class="modal-status" role="status" aria-live="polite"></p></form>
+      <div class="modal-actions"><a class="button button-dark" href="/api/pets/${encodeURIComponent(pet.id)}/export" download>Download health record (PDF) <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></a></div>
+      <h3>Checkups &amp; reminders</h3><ul class="inbox-list" style="list-style:none;padding:0">${reminders || '<li>No reminders yet.</li>'}</ul>
+      <form class="modal-form" id="reminder-form"><label>Reminder<input name="title" required minlength="2" maxlength="120" placeholder="e.g. Annual checkup"></label><label>Date<input name="date" type="date" required min="${today}"></label><button class="button" type="submit">Add reminder</button></form>
+      <h3>Health record</h3>
+      <form class="modal-form" id="health-record-form">
+        <label>Vaccinations — one per line: name, date given, next due (optional)<textarea name="vaccinations" rows="4" placeholder="Rabies, 2026-03-01, 2027-03-01">${escapeText(vaccines.map((v) => [v.name, v.date, v.nextDue].filter(Boolean).join(', ')).join('\n'))}</textarea></label>
+        <label>Allergies (comma separated)<input name="allergies" value="${escapeText(listToText(pet.allergies))}"></label>
+        <label>Medications (comma separated)<input name="medications" value="${escapeText(listToText(pet.medications))}"></label>
+        <label>Medical notes<textarea name="medicalNotes" rows="3" maxlength="8000">${escapeText(pet.medicalNotes || '')}</textarea></label>
+        <button class="button button-dark" type="submit">Save health record</button><p class="modal-status" id="record-status" role="status" aria-live="polite"></p>
+      </form>
+      <p class="modal-note">Giving a pet away? <button type="button" class="text-link" id="open-rehome">Use Rehome a pet in Adoption.</button></p>
+      <button type="button" class="cart-remove" id="archive-pet">Archive ${escapeText(pet.name)}'s profile</button>`);
+    wirePhotoManager(dialog, { photos: pet.photos || [], uploadUrl: `/api/pets/${encodeURIComponent(id)}/photo`, onChange: () => loadAccount() });
+    const details = $('#pet-details-form');
+    wireBirthDays(details); liveClear(details);
+    details.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = formValues(details), errors = petFieldErrors(v);
+      if (v.description && v.description.length > 4000) errors.description = 'Keep this under 4000 characters.';
+      const bp = birthProblem(v, false); if (bp) errors.birthYear = bp;
+      if (!showErrors(details, errors)) return;
+      await withSubmit(details, async () => {
+        await api(`/api/pets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ name: v.name, species: v.species, sex: v.sex || 'UNKNOWN', breed: v.breed || null, weightKg: v.weightKg ? Number(v.weightKg) : null, description: v.description || null, birthDate: birthIso(v) ? new Date(`${birthIso(v)}T00:00:00Z`).toISOString() : null }) });
+        await loadAccount(); showToast('Details saved.'); petDetailModal(id);
+      });
+    });
+    dialog.addEventListener('change', async (e) => {
+      const box = e.target.closest('[data-reminder]'); if (!box) return;
+      try { await api(`/api/reminders/${encodeURIComponent(box.dataset.reminder)}`, { method: 'PATCH', body: JSON.stringify({ completed: box.checked }) }); } catch (error) { showToast(error.message); box.checked = !box.checked; }
+    });
+    dialog.addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-del-reminder]'); if (!del) return;
+      try { await api(`/api/reminders/${encodeURIComponent(del.dataset.delReminder)}`, { method: 'DELETE' }); petDetailModal(id); } catch (error) { showToast(error.message); }
+    });
+    $('#reminder-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.currentTarget));
+      try { await api(`/api/pets/${encodeURIComponent(id)}/reminders`, { method: 'POST', body: JSON.stringify({ title: f.title, dueAt: new Date(`${f.date}T09:00:00`).toISOString() }) }); showToast('Reminder added — we’ll email you the day before.'); petDetailModal(id); }
+      catch (error) { showToast(error.message); }
+    });
+    $('#health-record-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.currentTarget)), status = $('#record-status');
+      const vaccinations = [];
+      for (const line of f.vaccinations.split('\n').map((l) => l.trim()).filter(Boolean)) {
+        const [name, date, nextDue] = line.split(',').map((s) => s.trim());
+        if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || (nextDue && !/^\d{4}-\d{2}-\d{2}$/.test(nextDue))) { status.textContent = `Check this line: “${line}”. Use: name, YYYY-MM-DD, YYYY-MM-DD`; return; }
+        vaccinations.push({ name, date, nextDue: nextDue || null });
+      }
       try {
-        const result = await api('/api/pets', { method: 'POST', body: JSON.stringify(body) });
-        closeModal(); await loadAccount();
-        showToast(`${result.data.name} is part of your Dodoo family!`); // toast uses textContent: no escaping needed (D-18)
-      } catch (error) { $('#pet-status').textContent = error.message || 'Could not save this pet.'; }
+        await api(`/api/pets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ vaccinations, allergies: textToList(f.allergies), medications: textToList(f.medications), medicalNotes: f.medicalNotes || null }) });
+        showToast('Health record saved.'); petDetailModal(id);
+      } catch (error) { status.textContent = (error.fields && Object.values(error.fields)[0]) || error.message; }
+    });
+    $('#open-rehome').addEventListener('click', () => rehomeModal());
+    $('#archive-pet').addEventListener('click', async (e) => {
+      if (e.currentTarget.dataset.confirm !== 'yes') { e.currentTarget.dataset.confirm = 'yes'; e.currentTarget.textContent = 'Tap again to archive this profile.'; return; }
+      try { await api(`/api/pets/${encodeURIComponent(id)}`, { method: 'DELETE' }); closeModal(); await loadAccount(); showToast(`${pet.name}'s profile was archived.`); } catch (error) { showToast(error.message); }
+    });
+  }
+
+  // ---------- adoption: "Rehome a pet" (its own record, reviewed by staff) ----------
+  const triOptions = (cur) => `<option value="">Choose…</option>${[['YES', 'Yes'], ['NO', 'No'], ['UNSURE', 'Not sure']].map(([v, l]) => `<option value="${v}"${cur === v ? ' selected' : ''}>${l}</option>`).join('')}`;
+  const triFromBool = (b) => (b === true ? 'YES' : b === false ? 'NO' : b === null ? 'UNSURE' : '');
+  function rehomeFieldErrors(v, { consent }) {
+    const e = petFieldErrors(v);
+    if (!v.sex) e.sex = 'Choose male, female or not sure.';
+    const bp = birthProblem(v, true); if (bp) e.birthYear = bp;
+    if (!v.title) e.title = 'Enter a title.';
+    else if (v.title.length < 5) e.title = 'Title needs at least 5 characters.';
+    else if (v.title.length > 120) e.title = 'Title must be 120 characters or fewer.';
+    else if (!noAngle(v.title)) e.title = 'Title can’t contain < or >.';
+    else if (PRICE_RE.test(v.title)) e.title = NO_PRICE;
+    if (!v.story) e.story = 'Tell their story.';
+    else if (v.story.length < 30) e.story = 'Please write at least 30 characters.';
+    else if (v.story.length > 6000) e.story = 'Keep the story under 6000 characters.';
+    else if (PRICE_RE.test(v.story)) e.story = NO_PRICE;
+    if (v.adoptionDetails && v.adoptionDetails.length > 3000) e.adoptionDetails = 'Keep this under 3000 characters.';
+    else if (v.adoptionDetails && PRICE_RE.test(v.adoptionDetails)) e.adoptionDetails = NO_PRICE;
+    if (!v.city || v.city.length < 2) e.city = 'Enter the city.';
+    else if (v.city.length > 100) e.city = 'City must be 100 characters or fewer.';
+    else if (!/^[\p{L}][\p{L}\s.\-]*$/u.test(v.city)) e.city = 'Use letters only (no digits or symbols).';
+    if (!v.contactPhone) e.contactPhone = 'Enter a mobile number.';
+    else if (!normalizeLkMobile(v.contactPhone)) e.contactPhone = 'Enter a Sri Lankan mobile number, e.g. 071 234 5678.';
+    if (!v.neutered) e.neutered = 'Choose Yes, No or Not sure.';
+    if (!v.vaccinated) e.vaccinated = 'Choose Yes, No or Not sure.';
+    if (consent && !v.consent) e.consent = 'Please confirm the statement to continue.';
+    return e;
+  }
+  function rehomeModal(listing) {
+    if (!currentAccount) { requireSignIn('Sign in first, then tell us about the pet you are rehoming.', () => rehomeModal(listing)); return; }
+    const editing = !!listing, pet = (listing && listing.pet) || {};
+    const live = editing && ['PUBLISHED', 'PAUSED'].includes(listing.status);
+    const dialog = modal(`<div class="eyebrow">A NEW CHAPTER <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${editing ? 'Edit your listing' : 'Rehome a pet'}</h2><p>Adoption on Dodoo is free. Our team reviews every listing before it goes live. This is a separate listing: your private “My pets” profiles are never shown here.</p>${live ? '<p class="warn-note" role="note"><strong>Heads up:</strong> saving changes (or changing photos) sends this listing back for review. It stays hidden until our team approves it again.</p>' : ''}${editing && listing.status === 'REMOVED' ? '<p class="warn-note" role="note">Saving sends this listing to our team for review again.</p>' : ''}
+      <form class="modal-form" id="rehome-form" novalidate>
+        <h4>About the pet</h4>${petFormFields(pet, { rehome: true })}
+        <h4>Health</h4>${fieldBox('neutered', 'Neutered / spayed?', `<select name="neutered">${triOptions(editing ? triFromBool(listing.neutered) : '')}</select>`)}${fieldBox('vaccinated', 'Vaccinated?', `<select name="vaccinated">${triOptions(editing ? triFromBool(listing.vaccinated) : '')}</select>`)}
+        <h4>The listing</h4>${fieldBox('title', 'Title', `<input name="title" autocomplete="off" placeholder="${escapeText(pet.name || 'Milo')} is looking for a family" value="${escapeText(listing ? listing.title : '')}">`)}${fieldBox('story', 'Their story', `<textarea name="story" rows="5" placeholder="Personality, routine, who they get on with, why they need a new home…">${escapeText(listing ? listing.story : '')}</textarea>`)}${fieldBox('adoptionDetails', 'Anything the new family should know (optional)', `<textarea name="adoptionDetails" rows="3" placeholder="Food, medicine, home check, how to meet…">${escapeText((listing && listing.adoptionDetails) || '')}</textarea>`)}${fieldBox('city', 'City or town', `<input name="city" autocomplete="address-level2" placeholder="e.g. Colombo" value="${escapeText(listing ? listing.city : '')}">`)}
+        <h4>Your contact</h4>${fieldBox('contactPhone', 'Mobile number', `<input name="contactPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="071 234 5678" value="${escapeText((listing && listing.contactPhone) || '')}">`, 'Only you and Dodoo staff can see this number. It is never shown to visitors.')}
+        <h4>Photos</h4>${editing ? photoManagerHtml(MAX_PHOTOS, 'Photos (at least 1)') : photoPickerHtml({ min: 1, label: 'Photos' })}
+        ${editing ? '' : `<label class="check"><input type="checkbox" name="consent"><span>I am the owner or legal caregiver, I am not selling this animal, and I agree to Dodoo staff reviewing this listing.</span><small class="field-error" id="err-consent" role="alert"></small></label>`}
+        <button class="button button-dark" type="submit">${editing ? 'Save and send for review' : 'Send for review'} <span aria-hidden="true">${SVG_ARROW}</span></button><p class="modal-status" id="rehome-status" role="status" aria-live="polite"></p>
+      </form>`);
+    const form = $('#rehome-form');
+    wireBirthDays(form); liveClear(form);
+    const picker = editing ? null : wirePhotoPicker(form);
+    if (editing) wirePhotoManager(dialog, { photos: pet.photos || [], uploadUrl: `/api/adoption/${encodeURIComponent(listing.id)}/photo`, min: 1 });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const v = formValues(form), errors = rehomeFieldErrors(v, { consent: !editing });
+      if (picker && picker.count() < 1) errors.photos = 'Add at least 1 photo.';
+      if (!showErrors(form, errors)) return;
+      await withSubmit(form, async () => {
+        const body = { name: v.name, species: v.species, sex: v.sex, breed: v.breed || null, weightKg: v.weightKg ? Number(v.weightKg) : null, birthYear: +v.birthYear, birthMonth: +v.birthMonth, birthDay: v.birthDay ? +v.birthDay : null, title: v.title, story: v.story, adoptionDetails: v.adoptionDetails || null, city: v.city, contactPhone: v.contactPhone, neutered: v.neutered, vaccinated: v.vaccinated };
+        if (editing) {
+          await api(`/api/adoption/${encodeURIComponent(listing.id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+          showToast('Saved. Our team will review the changes.');
+        } else {
+          const fd = new FormData();
+          fd.append('data', JSON.stringify({ ...body, consent: true }));
+          picker.files().forEach((f) => fd.append('photos', f));
+          await api('/api/rehome', { method: 'POST', body: fd });
+          showToast('Thank you! We’ll review the listing and let you know when it’s live.');
+        }
+        inboxModal();
+      });
+    });
+  }
+
+  // Adoption card detail: gallery, story, facts and "Ask about X".
+  const yesNo = (b) => (b === true ? 'Yes' : b === false ? 'No' : 'Not sure');
+  function adoptionDetailModal(index) {
+    const pet = pets[index]; if (!pet) return;
+    const photos = pet.photos && pet.photos.length ? pet.photos : (pet.img ? [pet.img] : []);
+    const real = !!pet.listingId;
+    const gallery = photos.length
+      ? `<div class="gallery"><img class="gallery-main" src="${escapeText(photos[0])}" alt="${escapeText(pet.name)}, photo 1">${photos.length > 1 ? `<div class="gallery-thumbs">${photos.map((u, i) => `<button type="button" data-g="${i}" aria-label="Show photo ${i + 1}"${i === 0 ? ' aria-current="true"' : ''}><img src="${escapeText(u)}" alt=""></button>`).join('')}</div>` : ''}</div>`
+      : `<div class="gallery"><span class="photo-placeholder" role="img" aria-label="No photo yet">${PAW}</span></div>`;
+    const facts = real ? `<dl class="facts"><div><dt>Sex</dt><dd>${escapeText(SEX_LABEL[pet.sex] || 'Not sure')}</dd></div><div><dt>Neutered</dt><dd>${yesNo(pet.neutered)}</dd></div><div><dt>Vaccinated</dt><dd>${yesNo(pet.vaccinated)}</dd></div><div><dt>Where</dt><dd>${escapeText(pet.city || '')}</dd></div></dl>` : '';
+    const dialog = modal(`<div class="eyebrow">${escapeText(pet.tag)} <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${escapeText(pet.name)}</h2><p class="modal-note">${escapeText(pet.meta)}</p>${gallery}${real ? `<p class="story">${escapeText(pet.story || '')}</p>${facts}` : '<p class="modal-note">This is an illustrative sample, not a real listing.</p>'}<div class="modal-actions"><button type="button" class="button button-dark" id="detail-ask">Ask about ${escapeText(pet.name)} <span aria-hidden="true">${SVG_ARROW}</span></button></div>`);
+    $('#detail-ask', dialog).addEventListener('click', () => inquire(index));
+    dialog.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-g]'); if (!b) return;
+      $('.gallery-main', dialog).src = photos[+b.dataset.g];
+      $$('[data-g]', dialog).forEach((x) => x.removeAttribute('aria-current')); b.setAttribute('aria-current', 'true');
     });
   }
 
@@ -346,19 +706,49 @@
     });
   }
 
+  // ---------- my listings (status, edit, pause, withdraw, inquiries) ----------
+  const LISTING_STATUS = { PENDING_REVIEW: 'Waiting for review', PUBLISHED: 'Live', PAUSED: 'Paused', ADOPTED: 'Adopted', REMOVED: 'Needs changes', DRAFT: 'Draft' };
+  function listingCardHtml(l) {
+    const thumb = l.pet.photos && l.pet.photos[0] ? `<img class="listing-thumb" src="${escapeText(l.pet.photos[0])}" alt="">` : `<span class="listing-thumb photo-placeholder" aria-hidden="true">${PAW}</span>`;
+    const rehome = l.pet.profileKind === 'REHOME';
+    const id = escapeText(l.id);
+    const btn = (act, label, cls = '') => `<button type="button" class="button ${cls}" data-act="${act}" data-listing="${id}">${label}</button>`;
+    const actions = [];
+    if (rehome && ['PENDING_REVIEW', 'PUBLISHED', 'PAUSED', 'REMOVED'].includes(l.status)) actions.push(btn('edit', l.status === 'REMOVED' ? 'Edit &amp; resubmit' : 'Edit', 'button-dark'));
+    if (l.status === 'PUBLISHED') actions.push(btn('pause', 'Pause'));
+    if (l.status === 'PAUSED') actions.push(btn('resume', 'Resume'));
+    if (!rehome && l.status === 'REMOVED') actions.push('<button type="button" class="button button-dark" data-act="new">Rehome a pet</button>');
+    if (l.status !== 'ADOPTED') actions.push(btn('withdraw', l.status === 'REMOVED' ? 'Remove from my list' : 'Withdraw', 'danger'));
+    const inquiries = l.inquiries.length ? l.inquiries.map((q) => `<div class="inbox-item"><strong>${escapeText(q.adopter.name)}</strong> · <a href="mailto:${encodeURIComponent(q.adopter.email)}">${escapeText(q.adopter.email)}</a><small> · ${escapeText(new Date(q.updatedAt).toLocaleDateString())} · ${escapeText(q.status.toLowerCase())}</small><p>${escapeText(q.message)}</p>${['PUBLISHED', 'PAUSED'].includes(l.status) ? `<button type="button" class="text-link" data-adopted="${id}" data-inquiry="${escapeText(q.id)}" data-who="${escapeText(q.adopter.name)}" data-pet-name="${escapeText(l.pet.name)}">${escapeText(q.adopter.name)} adopted ${escapeText(l.pet.name)} — transfer the profile ${SVG_ARROW}</button>` : ''}</div>`).join('') : '<small>No inquiries yet.</small>';
+    return `<article class="inbox-item listing-card"><div class="listing-head">${thumb}<div><strong>${escapeText(l.pet.name)} · ${escapeText(l.title)}</strong><br><span class="status-chip chip-${escapeText(l.status.toLowerCase())}">${escapeText(LISTING_STATUS[l.status] || l.status)}</span></div></div>${l.rejectionReason ? `<p class="reject-note" role="note"><strong>${l.status === 'REMOVED' ? 'Please fix this:' : 'Note:'}</strong> ${escapeText(l.rejectionReason)}</p>` : ''}${l.status === 'PENDING_REVIEW' ? '<p class="modal-note">Our team is reviewing it. It is not public yet.</p>' : ''}${actions.length ? `<div class="modal-actions">${actions.join('')}</div>` : ''}${inquiries}</article>`;
+  }
   async function inboxModal() {
-    modal(`<div class="eyebrow">YOUR LISTINGS <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Listings &amp; inquiries</h2><p id="inbox-status">Loading…</p><div class="inbox-list" id="inbox-list"></div>`);
+    modal(`<div class="eyebrow">YOUR LISTINGS <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Listings &amp; inquiries</h2><div class="modal-actions"><button type="button" class="button button-dark" id="inbox-rehome">Rehome a pet</button></div><p id="inbox-status" aria-live="polite">Loading…</p><div class="inbox-list" id="inbox-list"></div>`);
+    $('#inbox-rehome').addEventListener('click', () => rehomeModal());
     try {
       const { data } = await api('/api/adoption/mine');
       const list = $('#inbox-list'), status = $('#inbox-status');
       if (!list) return;
-      if (!data.length) { status.textContent = 'You have no adoption listings yet.'; return; }
-      status.textContent = 'People who wrote to you about your listings. Reply to them by email.';
-      list.innerHTML = data.map((l) => `<article class="inbox-item"><strong>${escapeText(l.pet.name)} · ${escapeText(l.title)}</strong><small> — ${escapeText(l.status.replaceAll('_', ' ').toLowerCase())}</small>${l.inquiries.length ? l.inquiries.map((q) => `<div class="inbox-item"><strong>${escapeText(q.adopter.name)}</strong> · <a href="mailto:${encodeURIComponent(q.adopter.email)}">${escapeText(q.adopter.email)}</a><small> · ${escapeText(new Date(q.updatedAt).toLocaleDateString())} · ${escapeText(q.status.toLowerCase())}</small><p>${escapeText(q.message)}</p>${l.status === 'PUBLISHED' ? `<button type="button" class="text-link" data-adopted="${escapeText(l.id)}" data-inquiry="${escapeText(q.id)}" data-who="${escapeText(q.adopter.name)}" data-pet-name="${escapeText(l.pet.name)}">${escapeText(q.adopter.name)} adopted ${escapeText(l.pet.name)} — transfer the profile <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></button>` : ''}</div>`).join('') : '<p>No inquiries yet.</p>'}</article>`).join('');
+      if (!data.length) { status.textContent = 'You have no adoption listings yet. Use “Rehome a pet” to give a pet a new home.'; return; }
+      status.textContent = 'Your listings and the people who wrote to you. Reply to them by email.';
+      list.innerHTML = data.map(listingCardHtml).join('');
       list.addEventListener('click', async (e) => {
+        const act = e.target.closest('[data-act]');
+        if (act) {
+          const l = data.find((x) => x.id === act.dataset.listing), name = act.dataset.act;
+          if (name === 'new') { rehomeModal(); return; }
+          if (name === 'edit') { rehomeModal(l); return; }
+          if (name === 'withdraw' && act.dataset.confirm !== 'yes') { act.dataset.confirm = 'yes'; act.textContent = 'Tap again to confirm'; return; }
+          try {
+            if (name === 'withdraw') { await api(`/api/adoption/${encodeURIComponent(l.id)}`, { method: 'DELETE' }); showToast('Listing withdrawn.'); }
+            else { await api(`/api/adoption/${encodeURIComponent(l.id)}`, { method: 'PATCH', body: JSON.stringify({ action: name }) }); showToast(name === 'pause' ? 'Listing paused.' : 'Listing is live again.'); }
+            inboxModal();
+          } catch (error) { showToast(error.message); }
+          return;
+        }
         const b = e.target.closest('[data-adopted]'); if (!b) return;
-        if (b.dataset.confirm !== 'yes') { b.dataset.confirm = 'yes'; b.textContent = `Confirm: move ${b.dataset.petName}'s profile and health records to ${b.dataset.who}? Tap again.`; return; }
-        try { await api(`/api/adoption/${encodeURIComponent(b.dataset.adopted)}/complete`, { method: 'POST', body: JSON.stringify({ inquiryId: b.dataset.inquiry }) }); showToast(`${b.dataset.petName} now lives in ${b.dataset.who}'s account. 💚`); await loadAccount(); inboxModal(); }
+        if (b.dataset.confirm !== 'yes') { b.dataset.confirm = 'yes'; b.textContent = `Confirm: move ${b.dataset.petName}'s profile to ${b.dataset.who}? Tap again.`; return; }
+        try { await api(`/api/adoption/${encodeURIComponent(b.dataset.adopted)}/complete`, { method: 'POST', body: JSON.stringify({ inquiryId: b.dataset.inquiry }) }); showToast(`${b.dataset.petName} now lives in ${b.dataset.who}'s account.`); await loadAccount(); inboxModal(); }
         catch (error) { showToast(error.message); }
       });
       api('/api/notifications', { method: 'POST' }).catch(() => {});
@@ -508,70 +898,6 @@
   // ---------- pet profile: health records, reminders, PDF, adoption (requirements 3, 4, 7) ----------
   const listToText = (a = []) => a.join(', ');
   const textToList = (t = '') => t.split(',').map((s) => s.trim()).filter(Boolean);
-  async function petDetailModal(id) {
-    let pet;
-    try { pet = (await api(`/api/pets/${encodeURIComponent(id)}`)).data; } catch (error) { showToast(error.message); return; }
-    const vaccines = Array.isArray(pet.vaccinations) ? pet.vaccinations : [];
-    const today = new Date().toISOString().slice(0, 10);
-    const reminders = pet.reminders.map((r) => `<li><label><input type="checkbox" data-reminder="${escapeText(r.id)}" ${r.completedAt ? 'checked' : ''}> ${escapeText(new Date(r.dueAt).toLocaleDateString())} — ${escapeText(r.title)}</label> <button type="button" class="cart-remove" data-del-reminder="${escapeText(r.id)}">Delete</button></li>`).join('');
-    const dialog = modal(`<div class="eyebrow">${escapeText(pet.species.replace('_', ' '))} <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${escapeText(pet.name)}</h2>
-      <div class="modal-actions"><a class="button button-dark" href="/api/pets/${encodeURIComponent(pet.id)}/export" download>Download health record (PDF) <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></a><button type="button" class="button" id="adopt-out">Find ${escapeText(pet.name)} a new home</button></div>
-      <h3>Checkups &amp; reminders</h3><ul class="inbox-list" style="list-style:none;padding:0">${reminders || '<li>No reminders yet.</li>'}</ul>
-      <form class="modal-form" id="reminder-form"><label>Reminder<input name="title" required minlength="2" maxlength="120" placeholder="e.g. Annual checkup"></label><label>Date<input name="date" type="date" required min="${today}"></label><button class="button" type="submit">Add reminder</button></form>
-      <h3>Health record</h3>
-      <form class="modal-form" id="health-record-form">
-        <label>Vaccinations — one per line: name, date given, next due (optional)<textarea name="vaccinations" rows="4" placeholder="Rabies, 2026-03-01, 2027-03-01">${escapeText(vaccines.map((v) => [v.name, v.date, v.nextDue].filter(Boolean).join(', ')).join('\n'))}</textarea></label>
-        <label>Allergies (comma separated)<input name="allergies" value="${escapeText(listToText(pet.allergies))}"></label>
-        <label>Medications (comma separated)<input name="medications" value="${escapeText(listToText(pet.medications))}"></label>
-        <label>Medical notes<textarea name="medicalNotes" rows="3" maxlength="8000">${escapeText(pet.medicalNotes || '')}</textarea></label>
-        <button class="button button-dark" type="submit">Save health record</button><p class="modal-status" id="record-status" role="status" aria-live="polite"></p>
-      </form>
-      <button type="button" class="cart-remove" id="archive-pet">Archive ${escapeText(pet.name)}'s profile</button>`);
-    dialog.addEventListener('change', async (e) => {
-      const box = e.target.closest('[data-reminder]'); if (!box) return;
-      try { await api(`/api/reminders/${encodeURIComponent(box.dataset.reminder)}`, { method: 'PATCH', body: JSON.stringify({ completed: box.checked }) }); } catch (error) { showToast(error.message); box.checked = !box.checked; }
-    });
-    dialog.addEventListener('click', async (e) => {
-      const del = e.target.closest('[data-del-reminder]'); if (!del) return;
-      try { await api(`/api/reminders/${encodeURIComponent(del.dataset.delReminder)}`, { method: 'DELETE' }); petDetailModal(id); } catch (error) { showToast(error.message); }
-    });
-    $('#reminder-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.currentTarget));
-      try { await api(`/api/pets/${encodeURIComponent(id)}/reminders`, { method: 'POST', body: JSON.stringify({ title: f.title, dueAt: new Date(`${f.date}T09:00:00`).toISOString() }) }); showToast('Reminder added — we’ll email you the day before.'); petDetailModal(id); }
-      catch (error) { showToast(error.message); }
-    });
-    $('#health-record-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.currentTarget)), status = $('#record-status');
-      const vaccinations = [];
-      for (const line of f.vaccinations.split('\n').map((l) => l.trim()).filter(Boolean)) {
-        const [name, date, nextDue] = line.split(',').map((s) => s.trim());
-        if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date || '') || (nextDue && !/^\d{4}-\d{2}-\d{2}$/.test(nextDue))) { status.textContent = `Check this line: “${line}”. Use: name, YYYY-MM-DD, YYYY-MM-DD`; return; }
-        vaccinations.push({ name, date, nextDue: nextDue || null });
-      }
-      try {
-        await api(`/api/pets/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ vaccinations, allergies: textToList(f.allergies), medications: textToList(f.medications), medicalNotes: f.medicalNotes || null }) });
-        showToast('Health record saved.'); petDetailModal(id);
-      } catch (error) { status.textContent = error.message; }
-    });
-    $('#adopt-out').addEventListener('click', () => adoptionPostModal(pet));
-    $('#archive-pet').addEventListener('click', async (e) => {
-      if (e.currentTarget.dataset.confirm !== 'yes') { e.currentTarget.dataset.confirm = 'yes'; e.currentTarget.textContent = 'Tap again to archive (this also removes any adoption listing).'; return; }
-      try { await api(`/api/pets/${encodeURIComponent(id)}`, { method: 'DELETE' }); closeModal(); await loadAccount(); showToast(`${pet.name}'s profile was archived.`); } catch (error) { showToast(error.message); }
-    });
-  }
-
-  function adoptionPostModal(pet) {
-    modal(`<div class="eyebrow">A NEW CHAPTER <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Find ${escapeText(pet.name)} a loving home</h2><p>Our team reviews every listing before it goes live. Interested people will message you here and by email.</p><form class="modal-form" id="adoption-post-form"><label>Title<input name="title" required minlength="5" maxlength="120" value="${escapeText(pet.name)} is looking for a family"></label><label>${escapeText(pet.name)}'s story<textarea name="story" required minlength="30" maxlength="6000" rows="5" placeholder="Personality, routine, who they get on with, why they need a new home…"></textarea></label><label>City<input name="city" required minlength="2" maxlength="100" placeholder="e.g. Colombo"></label><label>Adoption details (optional)<textarea name="adoptionDetails" maxlength="3000" rows="2" placeholder="Vaccinated, neutered, home visit wanted…"></textarea></label><button class="button button-dark" type="submit">Submit for review <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><p class="modal-status" id="adopt-status" role="status" aria-live="polite"></p></form>`);
-    $('#adoption-post-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.currentTarget));
-      try { await api('/api/adoption', { method: 'POST', body: JSON.stringify({ petId: pet.id, title: f.title, story: f.story, city: f.city, countryCode: 'LK', adoptionDetails: f.adoptionDetails || undefined }) }); closeModal(); showToast('Thank you! We’ll review the listing and let you know when it’s live.'); }
-      catch (error) { $('#adopt-status').textContent = error.message; }
-    });
-  }
-
   // ---------- admin: review listings, write articles (requirements 3, 5) ----------
   // ---------- admin: care centers, opening hours, closures, holidays ----------
   const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -762,14 +1088,14 @@
   // ---------- admin: orders ----------
   async function orderAdmin() {
     const root = $('#order-admin'); if (!root) return;
-    const NEXT = { PENDING: ['CANCELLED'], PAID: ['PROCESSING', 'CANCELLED', 'REFUNDED'], PROCESSING: ['SHIPPED', 'CANCELLED', 'REFUNDED'], SHIPPED: ['DELIVERED', 'REFUNDED'], DELIVERED: ['REFUNDED'], CANCELLED: [], REFUNDED: [] };
     const LABEL = { PROCESSING: 'Start processing', SHIPPED: 'Mark as shipped', DELIVERED: 'Mark as delivered', CANCELLED: 'Cancel order', REFUNDED: 'Mark as refunded' };
     let orders = [], filter = '';
     const money = (o, m) => escapeText(formatPrice(m, o.currency));
     const card = (o) => {
       const a = o.shippingAddress || {};
-      const moves = (NEXT[o.status] || []).concat(o.status === 'CANCELLED' && o.providerReference ? ['REFUNDED'] : []);
-      return `<article class="inbox-item" data-order-row="${escapeText(o.id)}"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong> <span class="status-pill status-${escapeText(o.status.toLowerCase())}">${escapeText(o.status.toLowerCase())}</span><small> · ${escapeText(new Date(o.createdAt).toLocaleString())}</small><p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><p><strong>${escapeText([a.firstName, a.lastName].filter(Boolean).join(' '))}</strong> · <a href="tel:${escapeText(a.phone || '')}">${escapeText(a.phone || '')}</a> · ${escapeText(o.user.email)}<br>${escapeText(a.address || '')}, ${escapeText(a.city || '')}${a.postalCode ? ` ${escapeText(a.postalCode)}` : ''} · ${escapeText(a.district || '')}</p><p>Items ${money(o, o.subtotalMinor)} + delivery ${money(o, o.shippingMinor)} = <strong>${money(o, o.totalMinor)}</strong>${o.trackingNumber ? `<br>Shipped with ${escapeText(o.carrier || '')}, tracking ${escapeText(o.trackingNumber)}` : ''}</p>${moves.length ? `<div class="modal-actions">${moves.map((m) => `<button type="button" class="button${m === 'CANCELLED' || m === 'REFUNDED' ? '' : ' button-dark'}" data-o-move="${m}">${LABEL[m]}</button>`).join('')}</div><div class="o-ship" hidden><label>Courier<input name="carrier" maxlength="60" placeholder="e.g. Pronto, Domex"></label><label>Tracking number<input name="trackingNumber" maxlength="60"></label><button type="button" class="button button-dark" data-o-ship-confirm>Confirm shipped</button></div>` : ''}<p class="modal-status" role="status"></p></article>`;
+      // The buttons come from the server (the same MOVES table the API enforces): an unpaid order never offers Ship.
+      const moves = o.allowedMoves || [];
+      return `<article class="inbox-item" data-order-row="${escapeText(o.id)}"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong> <span class="status-pill status-${escapeText(o.status.toLowerCase())}">${escapeText(o.status.toLowerCase())}</span><small> · ${escapeText(new Date(o.createdAt).toLocaleString())}</small>${o.attentionNote ? `<p class="reject-note" role="alert"><strong>Needs attention:</strong> ${escapeText(o.attentionNote)}</p>` : ''}<p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><p><strong>${escapeText([a.firstName, a.lastName].filter(Boolean).join(' '))}</strong> · <a href="tel:${escapeText(a.phone || '')}">${escapeText(a.phone || '')}</a> · ${escapeText(o.user.email)}<br>${escapeText(a.address || '')}, ${escapeText(a.city || '')}${a.postalCode ? ` ${escapeText(a.postalCode)}` : ''} · ${escapeText(a.district || '')}</p><p>Items ${money(o, o.subtotalMinor)} + delivery ${money(o, o.shippingMinor)} = <strong>${money(o, o.totalMinor)}</strong>${o.trackingNumber ? `<br>Shipped with ${escapeText(o.carrier || '')}, tracking ${escapeText(o.trackingNumber)}` : ''}</p>${moves.length ? `<div class="modal-actions">${moves.map((m) => `<button type="button" class="button${m === 'CANCELLED' || m === 'REFUNDED' ? '' : ' button-dark'}" data-o-move="${m}">${LABEL[m]}</button>`).join('')}</div><div class="o-ship" hidden><label>Courier<input name="carrier" placeholder="e.g. Pronto, Domex"><small class="field-error" role="alert"></small></label><label>Tracking number<input name="trackingNumber"><small class="field-error" role="alert"></small></label><button type="button" class="button button-dark" data-o-ship-confirm>Confirm shipped</button></div>` : ''}<p class="modal-status" role="status"></p></article>`;
     };
     const draw = () => {
       root.innerHTML = `<label>Show<select id="order-filter"><option value="">All orders</option>${['PENDING', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'].map((s) => `<option value="${s}"${s === filter ? ' selected' : ''}>${s.toLowerCase()}</option>`).join('')}</select></label><div class="inbox-list">${orders.map(card).join('') || '<p>No orders here.</p>'}</div>`;
@@ -786,11 +1112,22 @@
       const mv = e.target.closest('[data-o-move]');
       if (mv) {
         if (mv.dataset.oMove === 'SHIPPED') { $('.o-ship', row).hidden = false; $('.o-ship input', row).focus(); return; }
-        if (mv.dataset.oMove === 'REFUNDED' && !window.confirm('Only mark an order as refunded after you have refunded the money in the PayHere dashboard. Continue?')) return;
-        if (mv.dataset.oMove === 'CANCELLED' && !window.confirm('Cancel this order? The items go back into stock. If the customer already paid, refund them in the PayHere dashboard too.')) return;
+        // Cancel and Refund ask for a second tap (no browser pop-up).
+        if ((mv.dataset.oMove === 'REFUNDED' || mv.dataset.oMove === 'CANCELLED') && mv.dataset.confirm !== 'yes') {
+          mv.dataset.confirm = 'yes';
+          $('.modal-status', row).textContent = mv.dataset.oMove === 'REFUNDED' ? 'Only mark an order as refunded after you refunded the money in the PayHere dashboard. Tap the button again to confirm.' : 'The items go back into stock. If the customer already paid, refund them in the PayHere dashboard too. Tap the button again to confirm.';
+          return;
+        }
         move(row, mv.dataset.oMove);
       }
-      if (e.target.closest('[data-o-ship-confirm]')) move(row, 'SHIPPED', { carrier: $('[name="carrier"]', row).value.trim(), trackingNumber: $('[name="trackingNumber"]', row).value.trim() });
+      if (e.target.closest('[data-o-ship-confirm]')) {
+        const c = $('[name="carrier"]', row), t = $('[name="trackingNumber"]', row), errs = $$('.o-ship .field-error', row);
+        errs.forEach((x) => { x.textContent = ''; }); c.removeAttribute('aria-invalid'); t.removeAttribute('aria-invalid');
+        const carrier = c.value.trim(), trackingNumber = t.value.trim();
+        if (carrier.length < 2) { errs[0].textContent = 'Enter the courier name.'; c.setAttribute('aria-invalid', 'true'); c.focus(); return; }
+        if (trackingNumber.length < 3) { errs[1].textContent = 'Enter the tracking number.'; t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
+        move(row, 'SHIPPED', { carrier, trackingNumber });
+      }
     });
     load();
   }
@@ -813,12 +1150,44 @@
   }
 
   async function adminModal() {
-    modal(`<div class="eyebrow">ADMIN <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Waiting for review</h2><div class="inbox-list" id="review-list">Loading…</div><h3>Messages from visitors</h3><div class="inbox-list" id="message-list">Loading…</div><h3>Care centers</h3><div id="care-admin">Loading…</div><h3>Holidays (Poya days and public holidays)</h3><div id="holiday-admin">Loading…</div><h3>Shop products</h3><div id="product-admin">Loading…</div><h3>Orders</h3><div id="order-admin">Loading…</div><h3>Delivery fees</h3><div id="delivery-admin">Loading…</div><h3>Write an article</h3><form class="modal-form" id="article-form"><label>Title<input name="title" required minlength="5" maxlength="180"></label><label>Category<input name="category" required maxlength="80" placeholder="e.g. DISEASES"></label><label>Summary<input name="summary" required minlength="10" maxlength="400"></label><label>Body<textarea name="body" required minlength="50" rows="8"></textarea></label><label>Body formatting: blank line = new paragraph, "## " = heading, "- " = bullet, **bold**, ![caption](https://images.unsplash.com/…) = image</label>${pickerHtml('cover-photo', 'Cover photo (JPG / PNG / WebP, max 5 MB)', 1)}<label>Cover image description (for screen readers)<input name="coverImageAlt" maxlength="200" placeholder="e.g. A beagle resting on a blanket"></label><label>Reviewed by (vet name)<input name="reviewerName" maxlength="120"></label><label><input type="checkbox" name="publish"> Publish now</label><button class="button button-dark" type="submit">Save article</button><p class="modal-status" id="article-status" role="status" aria-live="polite"></p></form>`);
-    const list = $('#review-list');
+    modal(`<div class="eyebrow">ADMIN <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Waiting for review</h2><div class="inbox-list" id="review-list">Loading…</div><h3>Live listings</h3><div class="inbox-list" id="live-list">Loading…</div><h3>Messages from visitors</h3><div class="inbox-list" id="message-list">Loading…</div><h3>Care centers</h3><div id="care-admin">Loading…</div><h3>Holidays (Poya days and public holidays)</h3><div id="holiday-admin">Loading…</div><h3>Shop products</h3><div id="product-admin">Loading…</div><h3>Orders</h3><div id="order-admin">Loading…</div><h3>Delivery fees</h3><div id="delivery-admin">Loading…</div><h3>Write an article</h3><form class="modal-form" id="article-form"><label>Title<input name="title" required minlength="5" maxlength="180"></label><label>Category<input name="category" required maxlength="80" placeholder="e.g. DISEASES"></label><label>Summary<input name="summary" required minlength="10" maxlength="400"></label><label>Body<textarea name="body" required minlength="50" rows="8"></textarea></label><label>Body formatting: blank line = new paragraph, "## " = heading, "- " = bullet, **bold**, ![caption](https://images.unsplash.com/…) = image</label>${pickerHtml('cover-photo', 'Cover photo (JPG / PNG / WebP, max 5 MB)', 1)}<label>Cover image description (for screen readers)<input name="coverImageAlt" maxlength="200" placeholder="e.g. A beagle resting on a blanket"></label><label>Reviewed by (vet name)<input name="reviewerName" maxlength="120"></label><label><input type="checkbox" name="publish"> Publish now</label><button class="button button-dark" type="submit">Save article</button><p class="modal-status" id="article-status" role="status" aria-live="polite"></p></form>`);
+    const list = $('#review-list'), liveList = $('#live-list');
+    const adminCard = (l, live) => {
+      const photos = l.pet.photos.length ? `<div class="admin-photos">${l.pet.photos.map((u, i) => `<img src="${escapeText(u)}" alt="Photo ${i + 1} of ${escapeText(l.pet.name)}" width="96" height="96">`).join('')}</div>` : '<p class="reject-note">No photos.</p>';
+      const facts = `<dl class="facts"><div><dt>Owner</dt><dd>${escapeText(l.owner.name)} (${escapeText(l.owner.email)})</dd></div><div><dt>Contact phone</dt><dd>${l.contactPhone ? `<a href="tel:${escapeText(l.contactPhone)}">${escapeText(l.contactPhone)}</a>` : '—'}</dd></div><div><dt>Neutered</dt><dd>${yesNo(l.neutered)}</dd></div><div><dt>Vaccinated</dt><dd>${yesNo(l.vaccinated)}</dd></div></dl>`;
+      const reason = `<div class="review-reason"><input data-reason aria-label="Reason" placeholder="${live ? 'Reason for taking it offline (required)' : 'Reason (required to reject)'}" autocomplete="off"><small class="field-error" role="alert"></small></div>`;
+      const buttons = live
+        ? `<button type="button" class="button" data-decision="unpublish">Unpublish</button>`
+        : `<button type="button" class="button button-dark" data-decision="approve">Approve</button><button type="button" class="button danger" data-decision="reject">Reject</button>`;
+      return `<article class="inbox-item admin-listing" data-id="${escapeText(l.id)}"><strong>${escapeText(l.pet.name)} · ${escapeText(l.title)}</strong><small> · ${escapeText([l.pet.species.replace('_', ' ').toLowerCase(), l.pet.breed, SEX_LABEL[l.pet.sex], ageText(l.pet.birthDate), l.city].filter(Boolean).join(' · '))}</small>${photos}<p>${escapeText(l.story)}</p>${l.adoptionDetails ? `<p><em>${escapeText(l.adoptionDetails)}</em></p>` : ''}${facts}${reason}<div class="modal-actions">${buttons}</div></article>`;
+    };
     const loadQueue = async () => { try {
       const { data } = await api('/api/admin/listings');
-      list.innerHTML = data.length ? data.map((l) => `<article class="inbox-item"><strong>${escapeText(l.pet.name)} · ${escapeText(l.title)}</strong><small> · ${escapeText(l.city)} · by ${escapeText(l.owner.name)} (${escapeText(l.owner.email)})</small><p>${escapeText(l.story)}</p><div class="modal-actions"><button type="button" class="button button-dark" data-review="${escapeText(l.id)}" data-decision="approve">Approve</button><button type="button" class="button" data-review="${escapeText(l.id)}" data-decision="reject">Reject</button></div></article>`).join('') : '<p>Nothing to review. 🎉</p>';
+      list.innerHTML = data.length ? data.map((l) => adminCard(l, false)).join('') : '<p>Nothing to review.</p>';
     } catch (error) { list.textContent = error.message; } };
+    const loadLive = async () => { try {
+      const { data } = await api('/api/admin/listings?status=PUBLISHED');
+      liveList.innerHTML = data.length ? data.map((l) => adminCard(l, true)).join('') : '<p>No live listings.</p>';
+    } catch (error) { liveList.textContent = error.message; } };
+    // Approve / Reject / Unpublish. Reject and Unpublish need a reason of at least 5 characters (checked here and on the server).
+    const decide = async (e) => {
+      const btn = e.target.closest('[data-decision]'); if (!btn) return;
+      const card = btn.closest('.admin-listing'), input = $('[data-reason]', card), err = $('.field-error', card), decision = btn.dataset.decision;
+      const reason = input.value.trim();
+      err.textContent = ''; input.removeAttribute('aria-invalid');
+      if (decision !== 'approve' && reason.length < 5) { err.textContent = 'Write a reason of at least 5 characters.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
+      btn.disabled = true;
+      try {
+        await api(`/api/admin/listings/${encodeURIComponent(card.dataset.id)}`, { method: 'POST', body: JSON.stringify({ decision, ...(reason ? { reason } : {}) }) });
+        showToast(decision === 'approve' ? 'Listing published.' : decision === 'reject' ? 'Listing rejected. The owner was told why.' : 'Listing taken offline. The owner was told why.');
+        await Promise.all([loadQueue(), loadLive()]);
+      } catch (error) {
+        if (error.fields && error.fields.reason) { err.textContent = error.fields.reason; input.setAttribute('aria-invalid', 'true'); input.focus(); } else showToast(error.message);
+        btn.disabled = false;
+      }
+    };
+    list.addEventListener('click', decide);
+    liveList.addEventListener('click', decide);
     const mlist = $('#message-list');
     const loadMessages = async () => { try {
       const { data } = await api('/api/admin/messages');
@@ -829,11 +1198,6 @@
       try { await api('/api/admin/messages', { method: 'POST', body: JSON.stringify({ id: b.dataset.resolve }) }); b.closest('.inbox-item').remove(); showToast('Marked as done.'); }
       catch (error) { showToast(error.message); }
     });
-    list.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-review]'); if (!b) return;
-      try { await api(`/api/admin/listings/${encodeURIComponent(b.dataset.review)}`, { method: 'POST', body: JSON.stringify({ decision: b.dataset.decision }) }); showToast(b.dataset.decision === 'approve' ? 'Listing published.' : 'Listing rejected.'); b.closest('.inbox-item').remove(); }
-      catch (error) { showToast(error.message); }
-    });
     const coverPicker = wirePicker($('#cover-photo'));
     $('#article-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -842,6 +1206,7 @@
       catch (error) { $('#article-status').textContent = error.message; }
     });
     loadQueue();
+    loadLive();
     loadMessages();
     careAdmin();
     holidayAdmin();
@@ -918,7 +1283,7 @@
     const attr = (v) => escapeText(v).replace(/"/g, '&quot;');
     const feedCard = ({ href, img, alt, tag, tone, title, sub, icon }) => `<a class="feed-card" href="${attr(href)}">${imgOk(img) ? `<img src="${attr(small(img))}" alt="${attr(alt || '')}" loading="lazy">` : `<span class="feed-card-ph" aria-hidden="true">${icon}</span>`}<span class="feed-tag feed-tag-${tone}">${tag}</span><strong>${escapeText(title)}</strong><small>${escapeText(sub)}</small></a>`;
     const cards = [
-      ...feed.listings.map((l) => feedCard({ href: '#adoption', img: l.pet.photoKeys?.[0], alt: `${l.pet.name}, looking for a home`, tag: 'ADOPT', tone: 'adopt', title: `Meet ${l.pet.name}`, sub: [l.pet.breed || SPECIES_WORD[l.pet.species], ageText(l.pet.birthDate), l.city].filter(Boolean).join(' · '), icon: '🐾' })),
+      ...feed.listings.map((l) => feedCard({ href: '#adoption', img: l.pet.photos?.[0], alt: `${l.pet.name}, looking for a home`, tag: 'ADOPT', tone: 'adopt', title: `Meet ${l.pet.name}`, sub: [l.pet.breed || SPECIES_WORD[l.pet.species], ageText(l.pet.birthDate), l.city].filter(Boolean).join(' · '), icon: '🐾' })),
       ...feed.providers.map((p) => feedCard({ href: '#care', tag: 'CARE', tone: 'care', title: p.name, sub: `${p.type.replaceAll('_', ' ').toLowerCase()} · ${p.city}`, icon: '🩺' })),
       ...feed.articles.map((a) => feedCard({ href: `/articles/${encodeURIComponent(a.slug)}`, img: a.coverImageUrl, alt: a.coverImageAlt, tag: a.category, tone: 'read', title: a.title, sub: 'Read the article', icon: '📖' })),
       ...feed.products.map((p) => feedCard({ href: '#shop', img: p.imageKeys?.[0], alt: p.name, tag: 'SHOP', tone: 'shop', title: p.name, sub: formatPrice(p.priceMinor, p.currency), icon: '🛍️' }))
@@ -961,6 +1326,8 @@
     }
     const inquiry = e.target.closest('[data-inquire]');
     if (inquiry) { inquire(+inquiry.dataset.inquire); return; }
+    const detail = e.target.closest('[data-detail]');
+    if (detail && !e.target.closest('[data-save]')) { adoptionDetailModal(+detail.dataset.detail); return; }
     const cityBtn = e.target.closest('[data-city]');
     if (cityBtn) { $('#location-input').value = cityBtn.dataset.city; searchCare({ q: cityBtn.dataset.city }, `near ${cityBtn.dataset.city}`); return; }
     const ownPet = e.target.closest('[data-pet]');
@@ -976,6 +1343,7 @@
     if (action === 'health') healthModal();
     if (action === 'contact') contactModal(actionEl.dataset.topic);
     if (action === 'add-pet') petModal();
+    if (action === 'rehome') rehomeModal();
     if (action === 'password-reset') passwordResetModal();
     if (action === 'location') {
       if (!navigator.geolocation) { showToast('Location search isn’t available in this browser.'); return; }
@@ -1027,26 +1395,38 @@
     e.currentTarget.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
   });
 
-  // Coming back from PayHere. The order is only marked paid when PayHere's server notification arrives.
-  const orderParam = new URLSearchParams(location.search).get('order');
-  if (orderParam === 'cancelled') showToast('Payment cancelled — your bag is still here.');
-  let paymentToTrack = null;
-  if (orderParam && orderParam !== 'cancelled' && orderParam === localStorage.getItem('dodoo-pending-order')) {
-    cart = []; localStorage.removeItem('dodoo-pending-order');
-    paymentToTrack = orderParam;
-  }
-  // After PayHere: ask the server for up to 30 seconds whether the payment notification has arrived (Paid / Waiting / Failed).
+  // Coming back from PayHere. This page only ASKS the server; an order becomes paid solely through PayHere's signed server notification.
+  // The address bar and localStorage are never trusted, so a checkout started on one address and returned to another still works.
+  const ORDER_ID = /^[a-z0-9]{20,40}$/i;
+  const returnParams = new URLSearchParams(location.search);
+  const returnOrder = returnParams.get('order') || returnParams.get('order_id') || '';
+  const stripOrderParams = () => { const u = new URL(location.href); u.searchParams.delete('order'); u.searchParams.delete('order_id'); history.replaceState(null, '', u.pathname + u.search + u.hash); };
+  if (returnOrder === 'cancelled') { showToast('Payment cancelled — your bag is still here.'); stripOrderParams(); }
+  const paymentToTrack = ORDER_ID.test(returnOrder) ? returnOrder : null;
+  // Up to 30 seconds of asking the server: Paid / Waiting / Failed. The bag is emptied ONLY when the server says it is paid.
   function trackPayment(orderId) {
-    const text = { paid: ['Paid — thank you!', 'Your payment went through and your order is confirmed. We will email you the details.'], waiting: ['Waiting for PayHere…', 'Your payment is being confirmed. This usually takes a few seconds.'], failed: ['Payment did not go through', 'The order was cancelled and nothing was charged. Your bag is empty now, so please add your items again to retry.'], late: ['Still waiting', 'PayHere has not confirmed the payment yet. Check My orders in a minute. If you were charged, contact us and we will sort it out.'] };
-    const show = (key) => { modal(`<div class="eyebrow">YOUR PAYMENT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${text[key][0]}</h2><p id="payment-state" data-state="${key}">${text[key][1]}</p><button type="button" class="button button-dark" id="payment-ok">OK</button>`); $('#payment-ok').addEventListener('click', closeModal); };
+    stripOrderParams();
+    const short = orderId.slice(-8).toUpperCase();
+    const text = {
+      paid: ['Paid — thank you!', 'Your payment went through and your order is confirmed. We will email you the details.'],
+      waiting: ['Waiting for PayHere…', 'Your payment is being confirmed. This usually takes a few seconds.'],
+      failed: ['Payment did not go through', 'The order was cancelled and nothing was charged. Your bag is still here, so you can try again.'],
+      late: ['Still waiting', `If PayHere charged you, do not pay again. The status updates by itself; contact us with this order number: ${short}.`],
+      missing: ['We could not find that order', 'It is not in the account you are signed in to. Sign in with the account you used to check out, or open My orders.']
+    };
+    const show = (key) => {
+      modal(`<div class="eyebrow">YOUR PAYMENT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${text[key][0]}</h2><p id="payment-state" data-state="${key}">${escapeText(text[key][1])}</p>${key === 'waiting' ? '' : `<p class="modal-note">Order ${short}</p>`}<div class="modal-actions"><button type="button" class="button button-dark" id="payment-ok">OK</button>${key === 'late' || key === 'paid' || key === 'missing' ? '<button type="button" class="button" id="payment-orders">Open My orders</button>' : ''}</div>`);
+      $('#payment-ok').addEventListener('click', closeModal);
+      const mine = $('#payment-orders'); if (mine) mine.addEventListener('click', ordersModal);
+    };
     const started = Date.now();
     show('waiting');
     const poll = async () => {
       try {
         const { data } = await api(`/api/orders/${encodeURIComponent(orderId)}`);
-        if (['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(data.status)) { show('paid'); return; }
+        if (['PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED'].includes(data.status)) { cart = []; updateCart(); show('paid'); return; }
         if (['CANCELLED', 'REFUNDED'].includes(data.status)) { show('failed'); return; }
-      } catch { /* keep trying */ }
+      } catch (error) { if (error.status === 404) { show('missing'); return; } /* otherwise keep trying */ }
       if (Date.now() - started > 30000) { show('late'); return; }
       setTimeout(poll, 2000);
     };
@@ -1059,7 +1439,7 @@
   const openAdminFromHash = () => { if (location.hash === '#admin' && isStaff() && !$('#modal-root .modal')) adminModal(); };
   window.addEventListener('hashchange', openAdminFromHash);
   loadAccount().then(() => {
-    if (paymentToTrack && currentAccount) trackPayment(paymentToTrack);
+    if (paymentToTrack) { if (currentAccount) trackPayment(paymentToTrack); else requireSignIn('Sign in to see your order status.', () => trackPayment(paymentToTrack)); }
     loadFeed();
     openAdminFromHash();
   });

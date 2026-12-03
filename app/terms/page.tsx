@@ -13,7 +13,7 @@ export default function TermsPage() {
       <h2>Health guidance</h2>
       <p>The Dodoo health guide gives general information only. It is not a diagnosis and does not replace a veterinarian. In an emergency, contact a vet immediately.</p>
       <h2>Adoption</h2>
-      <p>Dodoo connects caregivers and adopters. Listings are reviewed before they are published, but you are responsible for meeting the pet and the caregiver safely before an adoption.</p>
+      <p>Dodoo connects caregivers and adopters. Listings are reviewed before they are published, but you are responsible for meeting the pet and the caregiver safely before an adoption. Animals may not be sold on Dodoo: adoption is free, and listings that ask for money are removed.</p>
       <h2 id="orders">Orders &amp; returns</h2>
       <p>Online checkout is not enabled yet, so no orders can be placed and no payment details are collected.</p>
     </main>

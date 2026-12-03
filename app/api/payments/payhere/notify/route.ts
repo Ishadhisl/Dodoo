@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const fields = { merchant_id: get("merchant_id"), order_id: get("order_id"), payhere_amount: get("payhere_amount"), payhere_currency: get("payhere_currency"), status_code: get("status_code"), md5sig: get("md5sig") };
   if (fields.merchant_id !== config.merchantId || !fields.md5sig || !verifyNotifySignature(fields, config.secret)) return new Response("Invalid signature", { status: 400 });
 
-  const order = await prisma.order.findUnique({ where: { id: fields.order_id }, select: { id: true, status: true, totalMinor: true, currency: true, userId: true, stockReserved: true, items: { select: { productId: true, quantity: true } } } });
+  const order = await prisma.order.findUnique({ where: { id: fields.order_id }, select: { id: true, status: true, totalMinor: true, currency: true, userId: true, stockReserved: true, items: { select: { productId: true, productName: true, quantity: true } } } });
   if (!order) return new Response("Unknown order", { status: 404 });
   if (formatAmount(order.totalMinor) !== fields.payhere_amount || order.currency !== fields.payhere_currency) return new Response("Amount mismatch", { status: 400 });
 
@@ -29,10 +29,17 @@ export async function POST(request: Request) {
       const updated = await tx.order.updateMany({ where: { id: order.id, status: { in: ["PENDING", "CANCELLED"] } }, data: { status: "PAID", providerReference: get("payment_id") || null, expiresAt: null } });
       if (!updated.count) return false;
       // Old orders (made before stock was reserved at checkout) and late payments still need their stock taken now.
+      // If an item is no longer available the order is STILL paid (the customer paid), but staff are told so they can sort it out.
+      const short: { productId: string; name: string }[] = [];
       if (!order.stockReserved) {
-        for (const item of order.items) await tx.product.updateMany({ where: { id: item.productId, stockQuantity: { gte: item.quantity } }, data: { stockQuantity: { decrement: item.quantity } } });
+        for (const item of order.items) {
+          const taken = await tx.product.updateMany({ where: { id: item.productId, stockQuantity: { gte: item.quantity } }, data: { stockQuantity: { decrement: item.quantity } } });
+          if (!taken.count) short.push({ productId: item.productId, name: item.productName });
+        }
       }
-      await tx.order.update({ where: { id: order.id }, data: { stockReserved: false } });
+      const attentionNote = short.length ? `Paid after stock ran out: ${short.map((s) => s.name).join(", ")}`.slice(0, 300) : null;
+      await tx.order.update({ where: { id: order.id }, data: { stockReserved: false, ...(attentionNote ? { attentionNote } : {}) } });
+      if (short.length) await tx.auditLog.create({ data: { action: "order.paid_stock_short", resource: "order", resourceId: order.id, metadata: { productIds: short.map((s) => s.productId), names: short.map((s) => s.name) } } });
       await tx.notification.create({ data: { userId: order.userId, type: "order.paid", title: "Payment received — thank you!", body: `Your order ${order.id.slice(-8).toUpperCase()} is confirmed. We'll let you know when it ships.` } });
       await tx.auditLog.create({ data: { action: "order.paid", resource: "order", resourceId: order.id, metadata: { paymentId: get("payment_id"), late: order.status === "CANCELLED" } } });
       return true;

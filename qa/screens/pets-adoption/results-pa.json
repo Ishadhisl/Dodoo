@@ -1,0 +1,147 @@
+{
+ "results": [
+  {
+   "id": "PA0",
+   "title": "Set up: three accounts (owner, buyer, admin) and a shop product",
+   "status": "PASS",
+   "ms": 16420
+  },
+  {
+   "id": "PA1",
+   "title": "Add-pet form: empty submit shows inline errors, focuses the first field, sends no request",
+   "status": "PASS",
+   "ms": 5311
+  },
+  {
+   "id": "PA2",
+   "title": "Add a pet with 2 photos (preview, counter), see it with its photo on the dashboard",
+   "status": "PASS",
+   "ms": 1443
+  },
+  {
+   "id": "PA3",
+   "title": "Edit the details of a pet (all fields) from its profile",
+   "status": "PASS",
+   "ms": 2283
+  },
+  {
+   "id": "PA4",
+   "title": "Remove one photo of the pet (two taps)",
+   "status": "PASS",
+   "ms": 1287
+  },
+  {
+   "id": "PA5",
+   "title": "Archive the pet (two taps): it leaves My pets",
+   "status": "PASS",
+   "ms": 750
+  },
+  {
+   "id": "PA6",
+   "title": "Signed-out 'Rehome a pet' asks to sign in and returns to the form",
+   "status": "PASS",
+   "ms": 2587
+  },
+  {
+   "id": "PA7",
+   "title": "Rehome: valid submit with photo; the animal is NOT in My pets; status visible in My listings",
+   "status": "PASS",
+   "ms": 1617
+  },
+  {
+   "id": "PA8",
+   "title": "Admin: reject needs a reason (inline, no request); then reject with a reason; owner sees why",
+   "status": "PASS",
+   "ms": 6434
+  },
+  {
+   "id": "PA9",
+   "title": "Owner fixes and resubmits; admin approves; the card shows its real photo",
+   "status": "PASS",
+   "ms": 5784
+  },
+  {
+   "id": "PA10",
+   "title": "Adoption detail dialog at 390 px: gallery, story, Ask button; no sideways scrolling",
+   "status": "PASS",
+   "ms": 3108
+  },
+  {
+   "id": "PA11",
+   "title": "Return from PayHere with an EMPTY localStorage: paid order shows Paid, empties the bag, cleans the URL",
+   "status": "PASS",
+   "ms": 4808
+  },
+  {
+   "id": "PA12",
+   "title": "A failed payment keeps the bag and says so",
+   "status": "PASS",
+   "ms": 3036
+  },
+  {
+   "id": "PA13",
+   "title": "Signed-out return asks to sign in, keeps the parameter, then shows the status",
+   "status": "PASS",
+   "ms": 2562
+  },
+  {
+   "id": "PA14",
+   "title": "A different signed-in user cannot see someone else's order status",
+   "status": "PASS",
+   "ms": 3960
+  },
+  {
+   "id": "PA15",
+   "title": "My orders: plain-language status; unpaid says nothing will be sent; paid shows the address",
+   "status": "PASS",
+   "ms": 4779
+  },
+  {
+   "id": "PA16",
+   "title": "Admin orders: only valid actions per status (an unpaid order offers no Ship), red note for stock problems, ship needs courier + tracking",
+   "status": "PASS",
+   "ms": 12271
+  },
+  {
+   "id": "PA17",
+   "title": "No console errors, exceptions or broken images across the PA flows",
+   "status": "PASS",
+   "ms": 1884
+  }
+ ],
+ "sweepRows": [],
+ "problems": [
+  {
+   "step": "PA14 A different signed-in user cannot see someone else's order status",
+   "kind": "http404",
+   "text": "/api/orders/cmx6zlux10060oww9nknqsfpa"
+  },
+  {
+   "step": "PA14 A different signed-in user cannot see someone else's order status",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 404 (Not Found) http://localhost:3100/api/orders/cmx6zlux10060oww9nknqsfpa"
+  }
+ ],
+ "navRequests": [
+  "http://localhost:3100/",
+  "http://localhost:3100/api/auth/verify-email?token=eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InFhLXBhLW93bmVyLW14NnprczJwQGV4YW1wbGUudGVzdCIsInVzZXJJZCI6InBWTWJEUW12QjdXc0hZS2tWQkhHdEtmOUsxb1lzdFE3IiwiaWF0IjoxNzk2MjY3OTg0LCJleHAiOjE3OTYyNzE1ODR9.iEvaoeiYRMjnEMhshgr4DS5RKUWL6j5pUxfxlhlbyQE&callbackURL=http%3A%2F%2Flocalhost%3A3100",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/api/auth/verify-email?token=eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InFhLXBhLWJ1eWVyLW14NnprczJwQGV4YW1wbGUudGVzdCIsInVzZXJJZCI6IkpMbmI5VUMxWW1VdW5OZFJjZ0lOOFh0TnljMk5wejU5IiwiaWF0IjoxNzk2MjY3OTg5LCJleHAiOjE3OTYyNzE1ODl9.2p3BeMJ6tijUNEuVMXY0Tk0ydK1OKbMr6LBunce5cgY&callbackURL=http%3A%2F%2Flocalhost%3A3100",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/api/auth/verify-email?token=eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6InFhLXBhLWFkbWluLW14NnprczJwQGV4YW1wbGUudGVzdCIsInVzZXJJZCI6Ik1iRWNucXNudngxeE9XcWpocjhUZGZUOHZOeGd3M0hsIiwiaWF0IjoxNzk2MjY3OTk0LCJleHAiOjE3OTYyNzE1OTR9.E1H_EYoNt1MhSGbPyMkzXJEvy0zk570xfeO_IxMoa1g&callbackURL=http%3A%2F%2Flocalhost%3A3100",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/?order=cmx6zlux10060oww9nknqsfpa",
+  "http://localhost:3100/?order=cmx6zlwrd0065oww990p45hwz"
+ ]
+}

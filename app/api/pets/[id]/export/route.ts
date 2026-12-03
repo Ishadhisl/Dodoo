@@ -17,7 +17,7 @@ export async function GET(_request: Request, { params }: Context) {
   if (!user) return jsonError("Sign in to export health records.", 401);
   const { id } = await params;
   const pet = await prisma.pet.findFirst({
-    where: { id, ownerId: user.id, isArchived: false },
+    where: { id, ownerId: user.id, isArchived: false, profileKind: "OWNED" },
     select: { name: true, species: true, breed: true, sex: true, birthDate: true, weightKg: true, microchipId: true, allergies: true, medications: true, vaccinations: true, medicalNotes: true, reminders: { select: { title: true, dueAt: true, completedAt: true }, orderBy: { dueAt: "asc" } } }
   });
   if (!pet) return jsonError("Pet profile not found.", 404);

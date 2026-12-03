@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { MEDIA_KEY, mediaUrl } from "@/lib/media-url";
 import { ImageError, MAX_UPLOAD_BYTES, processImage } from "@/lib/image-pipeline";
@@ -46,3 +46,23 @@ export async function saveUploadedImage(file: unknown): Promise<{ key: string; u
   const key = await putMedia(data);
   return { key, url: mediaUrl(key)! };
 }
+
+/** Removes a stored photo. Best effort: a missing file (or a failed bucket call) is ignored so a cleanup can never break a request. */
+export async function deleteMedia(key: string): Promise<void> {
+  if (!MEDIA_KEY.test(key)) return;
+  try {
+    if (driver() === "s3") {
+      const name = "@aws-sdk/client-s3";
+      const mod = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ name).catch(() => null);
+      const { S3_BUCKET, S3_REGION, S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_FORCE_PATH_STYLE } = process.env;
+      if (!mod || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) return;
+      const client = new mod.S3Client({ region: S3_REGION || "auto", endpoint: S3_ENDPOINT || undefined, forcePathStyle: S3_FORCE_PATH_STYLE === "true", credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } });
+      await client.send(new mod.DeleteObjectCommand({ Bucket: S3_BUCKET, Key: key }));
+    } else {
+      await unlink(path.join(/* turbopackIgnore: true */ localDir(), path.basename(key)));
+    }
+  } catch { /* already gone */ }
+}
+
+/** Keys of the photos in a list of stored values that were uploaded to Dodoo (ignores sample/https values). */
+export const uploadedKeys = (values: string[]) => values.filter((v) => MEDIA_KEY.test(v));

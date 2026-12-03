@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { mediaUrl } from "@/lib/media-url";
+import { publicListingSelect, publicListingWhere, toPublicListing } from "@/lib/adoption";
 import { prisma } from "@/lib/prisma";
 import { currentUser } from "@/lib/http";
 
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
   if (!species.length) {
     const user = await currentUser().catch(() => null);
     if (user) {
-      const own = await prisma.pet.findMany({ where: { ownerId: user.id, isArchived: false }, select: { species: true }, distinct: ["species"] });
+      const own = await prisma.pet.findMany({ where: { ownerId: user.id, isArchived: false, profileKind: "OWNED" }, select: { species: true }, distinct: ["species"] });
       if (own.length) { species = own.map((p) => p.species); basedOn = "your pets"; if (!interests.length) interests = ["health", "care", "shop"]; }
     }
   }
@@ -36,8 +37,8 @@ export async function GET(request: Request) {
   const [listings, products, articles, providers] = await Promise.all([
     interests.includes("adopt")
       ? prisma.adoptionListing.findMany({
-          where: { status: "PUBLISHED", pet: { isArchived: false, ...(speciesFilter ? { species: speciesFilter } : {}) }, ...(city ? { city: { contains: city, mode: "insensitive" as const } } : {}) },
-          select: { id: true, title: true, city: true, pet: { select: { name: true, species: true, breed: true, birthDate: true, photoKeys: true } } },
+          where: publicListingWhere(city ? { city: { contains: city, mode: "insensitive" as const } } : {}, speciesFilter ? { species: speciesFilter } : {}),
+          select: publicListingSelect,
           orderBy: { publishedAt: "desc" }, take: 4
         })
       : [],
@@ -70,7 +71,7 @@ export async function GET(request: Request) {
 
   return NextResponse.json({ data: {
     basedOn, species, city, interests,
-    listings: listings.map((l) => ({ ...l, pet: { ...l.pet, photoKeys: l.pet.photoKeys.map((k) => mediaUrl(k)).filter((u): u is string => !!u) } })),
+    listings: listings.map(toPublicListing),
     products: products.map((p) => ({ ...p, imageKeys: p.imageKeys.map((k) => mediaUrl(k)).filter((u): u is string => !!u) })),
     articles: articles.map((a) => ({ ...a, coverImageUrl: mediaUrl(a.coverImageUrl) })),
     providers

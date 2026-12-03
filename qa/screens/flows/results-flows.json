@@ -1,0 +1,537 @@
+{
+ "results": [
+  {
+   "id": "A1",
+   "title": "Page loads: title, one h1, landmarks, language",
+   "status": "PASS",
+   "ms": 2696
+  },
+  {
+   "id": "A2",
+   "title": "Brand fonts (DM Sans, Manrope) load",
+   "status": "PASS",
+   "ms": 3
+  },
+  {
+   "id": "A3",
+   "title": "Server-rendered HTML has cards, brand 'Dodoo.' and current year",
+   "status": "PASS",
+   "ms": 91
+  },
+  {
+   "id": "A4",
+   "title": "Every image on the home page loads (lazy images included)",
+   "status": "PASS",
+   "ms": 5669
+  },
+  {
+   "id": "A5",
+   "title": "No sideways scrolling (desktop)",
+   "status": "PASS",
+   "ms": 1228
+  },
+  {
+   "id": "A6",
+   "title": "Skip-to-content link is the first Tab stop",
+   "status": "PASS",
+   "ms": 1259
+  },
+  {
+   "id": "A7",
+   "title": "Background is light green with paw pattern",
+   "status": "PASS",
+   "ms": 5
+  },
+  {
+   "id": "B1",
+   "title": "Dialog: labelled, Escape still works after Tab, focus returns",
+   "status": "PASS",
+   "ms": 2016
+  },
+  {
+   "id": "B2",
+   "title": "Dialog: Tab key stays trapped inside",
+   "status": "PASS",
+   "ms": 218
+  },
+  {
+   "id": "B3",
+   "title": "Dialog closes with the × button and by clicking outside",
+   "status": "PASS",
+   "ms": 603
+  },
+  {
+   "id": "Cvet",
+   "title": "Search \"vet\" jumps to #care",
+   "status": "PASS",
+   "ms": 2104
+  },
+  {
+   "id": "Cshop",
+   "title": "Search \"shop\" jumps to #shop",
+   "status": "PASS",
+   "ms": 2085
+  },
+  {
+   "id": "Carticle",
+   "title": "Search \"article\" jumps to #articles",
+   "status": "PASS",
+   "ms": 2097
+  },
+  {
+   "id": "Cadopt",
+   "title": "Search \"adopt\" jumps to #adoption",
+   "status": "PASS",
+   "ms": 2061
+  },
+  {
+   "id": "Csick",
+   "title": "Search \"sick\" jumps to #health",
+   "status": "PASS",
+   "ms": 2116
+  },
+  {
+   "id": "C-none",
+   "title": "Search with no match says so (does not guess)",
+   "status": "PASS",
+   "ms": 307
+  },
+  {
+   "id": "D1",
+   "title": "Sign-in with wrong password shows an error and re-enables the button",
+   "status": "PASS",
+   "ms": 2149
+  },
+  {
+   "id": "D2",
+   "title": "Sign-up: password shorter than 8 characters is blocked by the form",
+   "status": "PASS",
+   "ms": 1830
+  },
+  {
+   "id": "D3",
+   "title": "'Forgot your password' → reset email → reset page → new password works",
+   "status": "PASS",
+   "ms": 12777
+  },
+  {
+   "id": "D4",
+   "title": "Signing in with an unverified account explains it and sends a new verification email",
+   "status": "PASS",
+   "ms": 3653
+  },
+  {
+   "id": "D5",
+   "title": "Password eye icon shows and hides the password (sign-in and sign-up)",
+   "status": "PASS",
+   "ms": 2213
+  },
+  {
+   "id": "D6",
+   "title": "'Make Dodoo yours' check-boxes are laid out in two tidy columns",
+   "status": "PASS",
+   "ms": 5027
+  },
+  {
+   "id": "CT1",
+   "title": "Footer 'Contact us' and 'Support' open a working contact form (not a dead mail link)",
+   "status": "PASS",
+   "ms": 3578
+  },
+  {
+   "id": "E1",
+   "title": "Cart: add the same product twice, quantity, total, remove",
+   "status": "PASS",
+   "ms": 3873
+  },
+  {
+   "id": "E2",
+   "title": "Checkout while signed out asks you to sign in",
+   "status": "PASS",
+   "ms": 518
+  },
+  {
+   "id": "F1",
+   "title": "Care search by city (Colombo): map, cards, status, hours, directions link",
+   "status": "PASS",
+   "ms": 2291
+  },
+  {
+   "id": "F2",
+   "title": "Care search by postcode (00700) finds the clinic",
+   "status": "PASS",
+   "ms": 485
+  },
+  {
+   "id": "F3",
+   "title": "Care search with no data (Kurunegala) shows the Google Map fallback",
+   "status": "PASS",
+   "ms": 504
+  },
+  {
+   "id": "F4",
+   "title": "Search box needs at least 2 characters (no empty request)",
+   "status": "PASS",
+   "ms": 622
+  },
+  {
+   "id": "F5",
+   "title": "'Use my location' (Colombo GPS) shows nearest clinics with distance",
+   "status": "PASS",
+   "ms": 1956
+  },
+  {
+   "id": "F6",
+   "title": "'Use my location' (Kurunegala GPS) shows Google Map for your spot",
+   "status": "PASS",
+   "ms": 1993
+  },
+  {
+   "id": "G1",
+   "title": "Chatbot: urgent English message → emergency alert (no AI)",
+   "status": "PASS",
+   "ms": 1677
+  },
+  {
+   "id": "G2",
+   "title": "Chatbot: urgent Sinhala message → emergency alert",
+   "status": "PASS",
+   "ms": 263
+  },
+  {
+   "id": "G3",
+   "title": "Chatbot: normal question → Gemini answer",
+   "status": "FAIL",
+   "ms": 60521,
+   "detail": "timeout waiting for: 'Answers by Dodoo AI (Gemini)' note"
+  },
+  {
+   "id": "G4",
+   "title": "Chatbot photos: valid PNG accepted, text file and 4 files rejected",
+   "status": "PASS",
+   "ms": 795
+  },
+  {
+   "id": "H1",
+   "title": "First visit shows a small 'Make Dodoo yours' card (not a popup)",
+   "status": "PASS",
+   "ms": 4216
+  },
+  {
+   "id": "H2",
+   "title": "Personalise → choose pets/city → 'For you' shows picture cards",
+   "status": "PASS",
+   "ms": 1747
+  },
+  {
+   "id": "H3",
+   "title": "'Change my interests' reopens the questions; 'No thanks' hides the card",
+   "status": "PASS",
+   "ms": 4006
+  },
+  {
+   "id": "H4",
+   "title": "Interests 'Birds' and 'Small animals' show those pets with details, and matching shop items",
+   "status": "PASS",
+   "ms": 7220
+  },
+  {
+   "id": "I1",
+   "title": "Heart button toggles and is remembered after reload",
+   "status": "PASS",
+   "ms": 4955
+  },
+  {
+   "id": "I2",
+   "title": "'Ask about' while signed out asks you to sign in",
+   "status": "PASS",
+   "ms": 287
+  },
+  {
+   "id": "J1",
+   "title": "Newsletter: invalid email is blocked by the form",
+   "status": "PASS",
+   "ms": 1426
+  },
+  {
+   "id": "J2",
+   "title": "Newsletter: sign up → email with confirm link → confirmed",
+   "status": "PASS",
+   "ms": 4291
+  },
+  {
+   "id": "J3",
+   "title": "Newsletter: unsubscribe link in the email works",
+   "status": "PASS",
+   "ms": 2492
+  },
+  {
+   "id": "K1",
+   "title": "Each article page opens, shows its cover image and loads all images",
+   "status": "PASS",
+   "ms": 10928
+  },
+  {
+   "id": "K2",
+   "title": "Privacy and Terms pages, robots.txt, sitemap.xml, icons",
+   "status": "PASS",
+   "ms": 2307
+  },
+  {
+   "id": "L1",
+   "title": "Mobile (390px): no sideways scroll, menu opens and closes",
+   "status": "PASS",
+   "ms": 2725
+  },
+  {
+   "id": "M1",
+   "title": "Sign up three people by email verification (owner, adopter, admin)",
+   "status": "PASS",
+   "ms": 14971
+  },
+  {
+   "id": "M2",
+   "title": "Sign in shows name; account dialog; sign out",
+   "status": "PASS",
+   "ms": 2651
+  },
+  {
+   "id": "N1",
+   "title": "Add a pet from the form; it appears under 'Your favorite hello'",
+   "status": "PASS",
+   "ms": 277
+  },
+  {
+   "id": "N2",
+   "title": "Pet form: birth date drop-downs (no future years, future dates refused inline)",
+   "status": "PASS",
+   "ms": 773
+  },
+  {
+   "id": "N3",
+   "title": "Pet profile: save vaccination, allergy and notes; reminders add / done / delete",
+   "status": "PASS",
+   "ms": 1502
+  },
+  {
+   "id": "N4",
+   "title": "Pet profile: PDF download link returns a real PDF",
+   "status": "PASS",
+   "ms": 102
+  },
+  {
+   "id": "N5",
+   "title": "Rehome a pet: separate form, inline validation, photo, submit for review (private pet untouched)",
+   "status": "PASS",
+   "ms": 1091
+  },
+  {
+   "id": "N6",
+   "title": "Normal user cannot see the Admin button",
+   "status": "PASS",
+   "ms": 2618
+  },
+  {
+   "id": "O1",
+   "title": "Admin: review queue → approve the listing → it appears in Adoption",
+   "status": "PASS",
+   "ms": 5258
+  },
+  {
+   "id": "O2",
+   "title": "Admin: add a care center (open 24 hours) → found by city search",
+   "status": "PASS",
+   "ms": 5147
+  },
+  {
+   "id": "O3",
+   "title": "Admin: write and publish an article with a cover image",
+   "status": "PASS",
+   "ms": 5529
+  },
+  {
+   "id": "CT2",
+   "title": "Admin panel lists the visitor message and 'Mark as done' removes it",
+   "status": "PASS",
+   "ms": 3363
+  },
+  {
+   "id": "O5",
+   "title": "Admin: add a shop product → it is in the product list (LKR price)",
+   "status": "PASS",
+   "ms": 4954
+  },
+  {
+   "id": "P1",
+   "title": "Adopter sends an inquiry from the Ask-about form",
+   "status": "PASS",
+   "ms": 6270
+  },
+  {
+   "id": "P2",
+   "title": "Owner receives an email + notification and sees the inquiry",
+   "status": "PASS",
+   "ms": 2848
+  },
+  {
+   "id": "P3",
+   "title": "Owner confirms adoption (2 taps) → pet moves to the adopter",
+   "status": "PASS",
+   "ms": 5490
+  },
+  {
+   "id": "Q1",
+   "title": "Checkout: signed-in form → order created → handed to PayHere",
+   "status": "PASS",
+   "ms": 6194
+  },
+  {
+   "id": "Q2",
+   "title": "My orders lists the pending order; sign out works",
+   "status": "PASS",
+   "ms": 2630
+  }
+ ],
+ "sweepRows": [],
+ "problems": [
+  {
+   "step": "D1 Sign-in with wrong password shows an error and re-enables the button",
+   "kind": "http401",
+   "text": "/api/auth/sign-in/email"
+  },
+  {
+   "step": "D1 Sign-in with wrong password shows an error and re-enables the button",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED) http://localhost:3100/api/auth/sign-in/email"
+  },
+  {
+   "step": "D2 Sign-up: password shorter than 8 characters is blocked by the form",
+   "kind": "http400",
+   "text": "/api/auth/sign-up/email"
+  },
+  {
+   "step": "D2 Sign-up: password shorter than 8 characters is blocked by the form",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 400 (BAD_REQUEST) http://localhost:3100/api/auth/sign-up/email"
+  },
+  {
+   "step": "D4 Signing in with an unverified account explains it and sends a new verification email",
+   "kind": "http403",
+   "text": "/api/auth/sign-in/email"
+  },
+  {
+   "step": "D4 Signing in with an unverified account explains it and sends a new verification email",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 403 (FORBIDDEN) http://localhost:3100/api/auth/sign-in/email"
+  },
+  {
+   "step": "K1 Each article page opens, shows its cover image and loads all images",
+   "kind": "http404",
+   "text": "/articles/does-not-exist"
+  },
+  {
+   "step": "K1 Each article page opens, shows its cover image and loads all images",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 404 (Not Found) http://localhost:3100/articles/does-not-exist"
+  },
+  {
+   "step": "P1 Adopter sends an inquiry from the Ask-about form",
+   "kind": "http403",
+   "text": "/api/admin/listings"
+  },
+  {
+   "step": "P1 Adopter sends an inquiry from the Ask-about form",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 403 (Forbidden) http://localhost:3100/api/admin/listings"
+  },
+  {
+   "step": "P1 Adopter sends an inquiry from the Ask-about form",
+   "kind": "http403",
+   "text": "/api/admin/providers"
+  },
+  {
+   "step": "P1 Adopter sends an inquiry from the Ask-about form",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 403 (Forbidden) http://localhost:3100/api/admin/providers"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Stylesheet"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Image"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Image"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "exception",
+   "text": "Uncaught Error: Bootstrap's JavaScript requires jQuery"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Script"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " XHR"
+  },
+  {
+   "step": "Q1 Checkout: signed-in form → order created → handed to PayHere",
+   "kind": "net-failed",
+   "text": " Other"
+  }
+ ],
+ "navRequests": [
+  "https://sandbox.payhere.lk/pay/checkout",
+  "http://localhost:3100/"
+ ]
+}

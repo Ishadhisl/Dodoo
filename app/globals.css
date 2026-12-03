@@ -211,3 +211,55 @@ button{font-family:inherit}
 .o-ship{display:grid;gap:8px;margin-top:8px;padding:10px;background:#edf2df;border-radius:10px}
 .delivery-grid{display:grid;gap:6px}.delivery-row{display:grid;grid-template-columns:minmax(90px,1fr) 110px auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #e3e8d2}.delivery-row input[name=fee]{width:100%;padding:8px}.delivery-row .modal-status{grid-column:1/-1;min-height:0;font-size:13px}.delivery-row .modal-status:empty{display:none}
 .modal-form h4{margin:4px 0 0;font:700 18px var(--display)}
+
+/* ---- Pets & adoption forms: inline validation, photo pickers, gallery, status chips ---- */
+.field-error{display:block;color:#a23c30;font-size:14px;font-weight:600;line-height:1.35}
+.field-error:empty{display:none}
+.field-hint{display:block;color:var(--muted);font-size:13px;font-weight:400}
+[aria-invalid="true"]{border-color:#a23c30!important;outline:2px solid rgba(162,60,48,.25);outline-offset:0}
+.sr-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}
+.photo-field{display:grid;gap:8px}
+.field-label{font-size:14px;font-weight:600}
+.photo-picker,.photo-manager{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.photo-thumbs{display:flex;flex-wrap:wrap;gap:12px;list-style:none;margin:0;padding:0}
+.photo-thumb{position:relative;width:104px;height:104px;border-radius:12px;overflow:hidden;background:#e3edcb}
+.photo-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.photo-remove{position:absolute;top:2px;right:2px;width:44px;height:44px;border:0;border-radius:50%;background:transparent;display:grid;place-items:center;padding:0;cursor:pointer}
+.photo-remove .icon{width:26px;height:26px;padding:5px;border-radius:50%;background:#fffe;color:var(--ink);box-sizing:border-box}
+.photo-remove.confirm .icon{background:#a23c30;color:#fff}
+.photo-add{position:relative;cursor:pointer;min-height:48px;display:inline-flex;align-items:center;gap:8px}
+.photo-add:focus-within{outline:3px solid var(--green-dark);outline-offset:2px}
+.photo-add[hidden]{display:none}
+.photo-add .icon{width:18px;height:18px}
+.photo-count{font-size:14px;color:var(--muted)}
+.photo-status{min-height:0}
+.check{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:15px}
+.check input{width:22px;height:22px;margin-top:2px}
+.check .field-error{grid-column:2}
+.problem-list{margin:8px 0;padding-left:20px;color:#7b2a20}
+.warn-note{background:#fff6d6;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:15px}
+.reject-note{background:#fbe9e6;border-radius:10px;padding:10px 12px;margin:8px 0;color:#7b2a20;white-space:pre-wrap}
+.status-chip{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:700;background:#e6efd2;color:var(--green-dark)}
+.chip-pending_review{background:#f4e69d}.chip-published{background:#d9e8ad}.chip-paused{background:#e5dfef}.chip-removed{background:#f5d3cd;color:#7b2a20}.chip-adopted{background:#cfe6f2}
+.listing-head{display:flex;gap:12px;align-items:center}
+.listing-thumb{flex:none;width:56px;height:56px;border-radius:10px;object-fit:cover;display:block;min-height:0}
+.button.danger{color:#7b2a20;border-color:#d9a79f}
+.gallery{display:grid;gap:8px;margin:12px 0}
+.gallery-main{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:14px;display:block;background:#e3edcb}
+.gallery-thumbs{display:flex;gap:8px;flex-wrap:wrap}
+.gallery-thumbs button{width:64px;height:64px;padding:0;border:2px solid transparent;border-radius:10px;overflow:hidden;cursor:pointer;background:none}
+.gallery-thumbs button img{width:100%;height:100%;object-fit:cover;display:block}
+.gallery-thumbs button[aria-current="true"]{border-color:var(--green-dark)}
+.story{white-space:pre-wrap;line-height:1.55}
+.facts{display:grid;grid-template-columns:repeat(2,1fr);gap:10px 16px;margin:12px 0}
+.facts dt{font-size:13px;color:var(--muted)}.facts dd{margin:0;font-weight:600}
+.pet-name{background:none;border:0;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:left;letter-spacing:inherit}
+.pet-name:hover{text-decoration:underline}
+.pet-photo[data-detail]{cursor:pointer}
+.heading-actions{display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+.owned-pet>span img{width:100%;height:100%;object-fit:cover;border-radius:inherit;display:block}
+@media(max-width:760px){.photo-thumb{width:96px;height:96px}.heading-actions{margin-top:14px}.facts{grid-template-columns:1fr 1fr}}
+.admin-photos{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.admin-photos img{width:96px;height:96px;object-fit:cover;border-radius:10px;display:block;background:#e3edcb}
+.review-reason{display:grid;gap:4px;margin:8px 0}
+.review-reason input{padding:12px;font-size:16px;border:1px solid var(--line);border-radius:10px;font-family:inherit}

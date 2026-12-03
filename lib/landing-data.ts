@@ -1,7 +1,10 @@
 import { prisma } from "@/lib/prisma";
 import { firstMediaUrl, mediaUrl } from "@/lib/media-url";
+import { photoUrls, publicListingSelect, publicListingWhere } from "@/lib/adoption";
+import { expireStaleOrders } from "@/lib/orders";
 
-export type PetCard = { listingId: string | null; name: string; meta: string; img: string; tag: string };
+/** Everything the adoption cards and the detail dialog need. Only public fields (see lib/adoption.ts). Samples leave the optional ones empty. */
+export type PetCard = { listingId: string | null; name: string; meta: string; img: string; tag: string; story?: string; photos?: string[]; sex?: string | null; neutered?: boolean | null; vaccinated?: boolean | null; city?: string };
 export type ProductCard = { id: string | null; name: string; kind: string; priceMinor: number; currency: string; img: string; tag: string };
 export type ArticleCard = { slug: string | null; title: string; category: string; date: string | null; img: string; alt?: string };
 
@@ -38,10 +41,11 @@ function age(birthDate: Date | null) {
 
 /** Live data from the database, falling back to clearly-labelled samples if empty or unavailable. */
 export async function loadLandingData() {
+  await expireStaleOrders().catch(() => undefined); // product stock on the page must not include abandoned checkouts
   const [listings, products, articles] = await Promise.all([
     prisma.adoptionListing.findMany({
-      where: { status: "PUBLISHED", pet: { isArchived: false } },
-      select: { id: true, title: true, city: true, pet: { select: { name: true, species: true, breed: true, birthDate: true, photoKeys: true } } },
+      where: publicListingWhere(),
+      select: publicListingSelect,
       orderBy: { publishedAt: "desc" },
       take: 8
     }).catch(() => []),
@@ -55,7 +59,8 @@ export async function loadLandingData() {
     meta: [age(l.pet.birthDate), l.pet.breed || SPECIES_LABEL[l.pet.species], l.city].filter(Boolean).join(" · "),
     // A real pet without a photo gets the paw placeholder (empty img), never another animal's sample photo.
     img: firstMediaUrl(l.pet.photoKeys) ?? "",
-    tag: "Looking for a home"
+    tag: "Looking for a home",
+    story: l.story, photos: photoUrls(l.pet.photoKeys), sex: l.pet.sex, neutered: l.neutered, vaccinated: l.vaccinated, city: l.city
   }));
   const productCards: ProductCard[] = products.map((p) => ({
     id: p.id, name: p.name, kind: p.description.slice(0, 60), priceMinor: p.priceMinor, currency: p.currency,

@@ -3,21 +3,10 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { currentStaff, jsonError, staffDenied } from "@/lib/http";
 import { escapeHtml, sendEmail } from "@/lib/email";
-import { releaseReservedStock } from "@/lib/orders";
+import { ORDER_MOVES, releaseReservedStock, type OrderStatusName } from "@/lib/orders";
 
 export const runtime = "nodejs";
 
-type Status = "PENDING" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "REFUNDED";
-/** Allowed moves only. PAID only ever comes from the PayHere notification, never from this endpoint. */
-const MOVES: Record<Status, Status[]> = {
-  PENDING: ["CANCELLED"],
-  PAID: ["PROCESSING", "CANCELLED", "REFUNDED"],
-  PROCESSING: ["SHIPPED", "CANCELLED", "REFUNDED"],
-  SHIPPED: ["DELIVERED", "REFUNDED"],
-  DELIVERED: ["REFUNDED"],
-  CANCELLED: ["REFUNDED"],
-  REFUNDED: []
-};
 const input = z.object({
   status: z.enum(["PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED", "REFUNDED"]),
   carrier: z.string().trim().min(2).max(60).optional(),
@@ -36,17 +25,20 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
 
   const order = await prisma.order.findUnique({ where: { id }, select: { id: true, status: true, userId: true, providerReference: true, stockReserved: true, user: { select: { email: true, name: true } }, items: { select: { productId: true, quantity: true } } } });
   if (!order) return jsonError("Order not found.", 404);
-  if (!MOVES[order.status as Status].includes(next)) return jsonError(`An order that is ${order.status.toLowerCase()} can't be changed to ${next.toLowerCase()}.`, 409);
+  if (!ORDER_MOVES[order.status as OrderStatusName].includes(next)) return jsonError(`An order that is ${order.status.toLowerCase()} can't be changed to ${next.toLowerCase()}.`, 409);
   if (next === "REFUNDED" && order.status === "CANCELLED" && !order.providerReference) return jsonError("This order was never paid, so there is nothing to refund.", 409);
 
   const changed = await prisma.$transaction(async (tx) => {
     // Optimistic check: only change the order if nobody else changed it in the meantime.
-    const done = await tx.order.updateMany({ where: { id, status: order.status }, data: { status: next, ...(next === "SHIPPED" ? { carrier, trackingNumber } : {}) } });
+    const done = await tx.order.updateMany({ where: { id, status: order.status }, data: { status: next, attentionNote: null, ...(next === "SHIPPED" ? { carrier, trackingNumber } : {}) } });
     if (!done.count) return false;
     if (next === "CANCELLED") {
       // Not shipped yet, so the goods go back on the shelf.
       if (!(await releaseReservedStock(tx, id)) && (order.status === "PAID" || order.status === "PROCESSING")) {
-        for (const item of order.items) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.quantity } } });
+        // An order that was paid after the stock ran out never took those units, so they must not be added back.
+        const shortRow = await tx.auditLog.findFirst({ where: { action: "order.paid_stock_short", resourceId: id }, select: { metadata: true } });
+        const never = new Set(((shortRow?.metadata as { productIds?: string[] } | null)?.productIds) ?? []);
+        for (const item of order.items) if (!never.has(item.productId)) await tx.product.update({ where: { id: item.productId }, data: { stockQuantity: { increment: item.quantity } } });
       }
     }
     await tx.notification.create({ data: { userId: order.userId, type: `order.${next.toLowerCase()}`, title: `Order ${id.slice(-8).toUpperCase()} is ${next.toLowerCase()}`, body: next === "SHIPPED" ? `Shipped with ${carrier}. Tracking number: ${trackingNumber}.` : `Your order status is now ${next.toLowerCase()}.` } });

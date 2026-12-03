@@ -1,0 +1,668 @@
+{
+ "results": [],
+ "sweepRows": [
+  {
+   "n": 1,
+   "kind": "a",
+   "label": "Skip to content",
+   "target": "#home",
+   "effect": "scroll to #home",
+   "verdict": "OK"
+  },
+  {
+   "n": 2,
+   "kind": "a",
+   "label": "Find your next little thing",
+   "target": "#articles",
+   "effect": "scroll to #articles",
+   "verdict": "OK"
+  },
+  {
+   "n": 3,
+   "kind": "a",
+   "label": "Dodoo.",
+   "target": "#home",
+   "effect": "scroll to #home",
+   "verdict": "OK"
+  },
+  {
+   "n": 4,
+   "kind": "a",
+   "label": "Home",
+   "target": "#home",
+   "effect": "scroll to #home",
+   "verdict": "OK"
+  },
+  {
+   "n": 5,
+   "kind": "a",
+   "label": "My pets",
+   "target": "#pets",
+   "effect": "scroll to #pets",
+   "verdict": "OK"
+  },
+  {
+   "n": 6,
+   "kind": "a",
+   "label": "Adoption",
+   "target": "#adoption",
+   "effect": "scroll to #adoption",
+   "verdict": "OK"
+  },
+  {
+   "n": 7,
+   "kind": "a",
+   "label": "Care centers",
+   "target": "#care",
+   "effect": "scroll to #care",
+   "verdict": "OK"
+  },
+  {
+   "n": 8,
+   "kind": "a",
+   "label": "Health assistant",
+   "target": "#health",
+   "effect": "scroll to #health",
+   "verdict": "OK"
+  },
+  {
+   "n": 9,
+   "kind": "a",
+   "label": "Articles",
+   "target": "#articles",
+   "effect": "scroll to #articles",
+   "verdict": "OK"
+  },
+  {
+   "n": 10,
+   "kind": "a",
+   "label": "Shop",
+   "target": "#shop",
+   "effect": "scroll to #shop",
+   "verdict": "OK"
+  },
+  {
+   "n": 11,
+   "kind": "button",
+   "label": "Search",
+   "target": "search",
+   "effect": "dialog \"What are you looking for?\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 12,
+   "kind": "button",
+   "label": "My account",
+   "target": "account",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 13,
+   "kind": "button",
+   "label": "Shopping bag, 0 items",
+   "target": "cart",
+   "effect": "dialog \"Your little finds\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 14,
+   "kind": "a",
+   "label": "Meet your Dodoo",
+   "target": "#pets",
+   "effect": "scroll to #pets",
+   "verdict": "OK"
+  },
+  {
+   "n": 15,
+   "kind": "a",
+   "label": "Find a new best friend",
+   "target": "#adoption",
+   "effect": "scroll to #adoption",
+   "verdict": "OK"
+  },
+  {
+   "n": 16,
+   "kind": "a",
+   "label": "Add your pet",
+   "target": "#pets",
+   "effect": "scroll to #pets",
+   "verdict": "OK"
+  },
+  {
+   "n": 17,
+   "kind": "a",
+   "label": "Find a new friend",
+   "target": "#adoption",
+   "effect": "scroll to #adoption",
+   "verdict": "OK"
+  },
+  {
+   "n": 18,
+   "kind": "a",
+   "label": "Find great care",
+   "target": "#care",
+   "effect": "scroll to #care",
+   "verdict": "OK"
+  },
+  {
+   "n": 19,
+   "kind": "a",
+   "label": "Shop the good stuff",
+   "target": "#shop",
+   "effect": "scroll to #shop",
+   "verdict": "OK"
+  },
+  {
+   "n": 20,
+   "kind": "button",
+   "label": "Personalise",
+   "target": "",
+   "effect": "dialog \"Let’s make Dodoo yours\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 21,
+   "kind": "button",
+   "label": "No thanks",
+   "target": "",
+   "effect": "personalise card hidden",
+   "verdict": "OK"
+  },
+  {
+   "n": 22,
+   "kind": "button",
+   "label": "Add a pet",
+   "target": "add-pet",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 23,
+   "kind": "button",
+   "label": "Rehome a pet",
+   "target": "rehome",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 24,
+   "kind": "a",
+   "label": "Meet all our lovely pets",
+   "target": "#adoption-grid",
+   "effect": "scroll to #adoption-grid",
+   "verdict": "OK"
+  },
+  {
+   "n": 25,
+   "kind": "button",
+   "label": "Save Milo",
+   "target": "",
+   "effect": "toast \"Milo saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 26,
+   "kind": "button",
+   "label": "Milo",
+   "target": "",
+   "effect": "dialog \"Milo\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 27,
+   "kind": "button",
+   "label": "Ask about Milo",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 28,
+   "kind": "button",
+   "label": "Save Luna",
+   "target": "",
+   "effect": "toast \"Luna saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 29,
+   "kind": "button",
+   "label": "Luna",
+   "target": "",
+   "effect": "dialog \"Luna\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 30,
+   "kind": "button",
+   "label": "Ask about Luna",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 31,
+   "kind": "button",
+   "label": "Save Kiwi",
+   "target": "",
+   "effect": "toast \"Kiwi saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 32,
+   "kind": "button",
+   "label": "Kiwi",
+   "target": "",
+   "effect": "dialog \"Kiwi\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 33,
+   "kind": "button",
+   "label": "Ask about Kiwi",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 34,
+   "kind": "button",
+   "label": "Save Peanut",
+   "target": "",
+   "effect": "toast \"Peanut saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 35,
+   "kind": "button",
+   "label": "Peanut",
+   "target": "",
+   "effect": "dialog \"Peanut\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 36,
+   "kind": "button",
+   "label": "Ask about Peanut",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 37,
+   "kind": "button",
+   "label": "Save Biscuit",
+   "target": "",
+   "effect": "toast \"Biscuit saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 38,
+   "kind": "button",
+   "label": "Biscuit",
+   "target": "",
+   "effect": "dialog \"Biscuit\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 39,
+   "kind": "button",
+   "label": "Ask about Biscuit",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 40,
+   "kind": "button",
+   "label": "Save Snowy",
+   "target": "",
+   "effect": "toast \"Snowy saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 41,
+   "kind": "button",
+   "label": "Snowy",
+   "target": "",
+   "effect": "dialog \"Snowy\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 42,
+   "kind": "button",
+   "label": "Ask about Snowy",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 43,
+   "kind": "button",
+   "label": "Save Coco",
+   "target": "",
+   "effect": "toast \"Coco saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 44,
+   "kind": "button",
+   "label": "Coco",
+   "target": "",
+   "effect": "dialog \"Coco\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 45,
+   "kind": "button",
+   "label": "Ask about Coco",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 46,
+   "kind": "button",
+   "label": "Save Sunny",
+   "target": "",
+   "effect": "toast \"Sunny saved for later\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 47,
+   "kind": "button",
+   "label": "Sunny",
+   "target": "",
+   "effect": "dialog \"Sunny\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 48,
+   "kind": "button",
+   "label": "Ask about Sunny",
+   "target": "",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 49,
+   "kind": "button",
+   "label": "Find care",
+   "target": "",
+   "effect": "dialog \"Care around you\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 50,
+   "kind": "button",
+   "label": "Use my location",
+   "target": "location",
+   "effect": "dialog \"Care around you\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 51,
+   "kind": "a",
+   "label": "Ask Dodoo",
+   "target": "#health",
+   "effect": "dialog \"Ask Dodoo\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 52,
+   "kind": "button",
+   "label": "Ask a question...",
+   "target": "health",
+   "effect": "dialog \"Ask Dodoo\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 53,
+   "kind": "a",
+   "label": "All the good reads",
+   "target": "#articles",
+   "effect": "scroll to #articles",
+   "verdict": "OK"
+  },
+  {
+   "n": 54,
+   "kind": "a",
+   "label": "WELLBEING",
+   "target": "/articles/qa-test-article-about-hydration-mx6zbee3",
+   "effect": "opens /articles/qa-test-article-about-hydration-mx6zbee3 (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 55,
+   "kind": "a",
+   "label": "Read QA test article about hydration",
+   "target": "/articles/qa-test-article-about-hydration-mx6zbee3",
+   "effect": "opens /articles/qa-test-article-about-hydration-mx6zbee3 (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 56,
+   "kind": "a",
+   "label": "WELLBEING",
+   "target": "/articles/sample-signs-dog-feels-best",
+   "effect": "opens /articles/sample-signs-dog-feels-best (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 57,
+   "kind": "a",
+   "label": "Read Little signs your dog is feeling their best",
+   "target": "/articles/sample-signs-dog-feels-best",
+   "effect": "opens /articles/sample-signs-dog-feels-best (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 58,
+   "kind": "a",
+   "label": "DISEASES",
+   "target": "/articles/sample-tick-fever-basics",
+   "effect": "opens /articles/sample-tick-fever-basics (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 59,
+   "kind": "a",
+   "label": "Read Tick fever in dogs: what to watch for",
+   "target": "/articles/sample-tick-fever-basics",
+   "effect": "opens /articles/sample-tick-fever-basics (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 60,
+   "kind": "a",
+   "label": "Shop all the good stuff",
+   "target": "#product-grid",
+   "effect": "scroll to #product-grid",
+   "verdict": "OK"
+  },
+  {
+   "n": 61,
+   "kind": "button",
+   "label": "+",
+   "target": "",
+   "effect": "toast \"A very cozy bed added to your bag\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 62,
+   "kind": "button",
+   "label": "+",
+   "target": "",
+   "effect": "toast \"Cozy hamster hideout added to your bag\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 63,
+   "kind": "button",
+   "label": "+",
+   "target": "",
+   "effect": "toast \"Garden bird seed mix added to your bag\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 64,
+   "kind": "button",
+   "label": "+",
+   "target": "",
+   "effect": "toast \"Good dog, good treats added to your bag\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 65,
+   "kind": "button",
+   "label": "+",
+   "target": "",
+   "effect": "toast \"Meadow hay & carrot treats added to your bag\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 66,
+   "kind": "button",
+   "label": "+",
+   "target": "",
+   "effect": "toast \"QA test chew toy added to your bag\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 67,
+   "kind": "button",
+   "label": "Count me in",
+   "target": "",
+   "effect": "status \"Check your inbox to confirm your subscription.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 68,
+   "kind": "a",
+   "label": "Dodoo.",
+   "target": "#home",
+   "effect": "scroll to #home",
+   "verdict": "OK"
+  },
+  {
+   "n": 69,
+   "kind": "a",
+   "label": "My pets",
+   "target": "#pets",
+   "effect": "scroll to #pets",
+   "verdict": "OK"
+  },
+  {
+   "n": 70,
+   "kind": "a",
+   "label": "Adoption",
+   "target": "#adoption",
+   "effect": "scroll to #adoption",
+   "verdict": "OK"
+  },
+  {
+   "n": 71,
+   "kind": "a",
+   "label": "Care centers",
+   "target": "#care",
+   "effect": "scroll to #care",
+   "verdict": "OK"
+  },
+  {
+   "n": 72,
+   "kind": "a",
+   "label": "Health assistant",
+   "target": "#health",
+   "effect": "scroll to #health",
+   "verdict": "OK"
+  },
+  {
+   "n": 73,
+   "kind": "a",
+   "label": "Articles",
+   "target": "#articles",
+   "effect": "scroll to #articles",
+   "verdict": "OK"
+  },
+  {
+   "n": 74,
+   "kind": "a",
+   "label": "Shop",
+   "target": "#shop",
+   "effect": "scroll to #shop",
+   "verdict": "OK"
+  },
+  {
+   "n": 75,
+   "kind": "a",
+   "label": "Orders & returns",
+   "target": "/terms#orders",
+   "effect": "opens /terms#orders (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 76,
+   "kind": "a",
+   "label": "My account",
+   "target": "#pets",
+   "effect": "dialog \"Let's make their day.\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 77,
+   "kind": "a",
+   "label": "Contact us",
+   "target": "#contact",
+   "effect": "dialog \"Contact Dodoo\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 78,
+   "kind": "a",
+   "label": "Support",
+   "target": "#contact",
+   "effect": "dialog \"Contact Dodoo\"",
+   "verdict": "OK"
+  },
+  {
+   "n": 79,
+   "kind": "a",
+   "label": "Privacy",
+   "target": "/privacy",
+   "effect": "opens /privacy (HTTP 200)",
+   "verdict": "OK"
+  },
+  {
+   "n": 80,
+   "kind": "a",
+   "label": "Terms",
+   "target": "/terms",
+   "effect": "opens /terms (HTTP 200)",
+   "verdict": "OK"
+  }
+ ],
+ "problems": [],
+ "navRequests": [
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/",
+  "http://localhost:3100/"
+ ]
+}

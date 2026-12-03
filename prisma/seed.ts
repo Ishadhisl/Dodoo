@@ -74,7 +74,7 @@ async function main() {
   });
   for (const p of pets) {
     const birthDate = new Date(now.getFullYear(), now.getMonth() - p.months, 1);
-    const pet = { name: p.name, species: p.species, breed: p.breed, birthDate, photoKeys: [p.photo], ownerId: shelter.id, isArchived: false };
+    const pet = { name: p.name, species: p.species, breed: p.breed, birthDate, photoKeys: [p.photo], ownerId: shelter.id, isArchived: false, profileKind: "REHOME" as const };
     await prisma.pet.upsert({ where: { id: p.id }, create: { id: p.id, ...pet }, update: pet });
     const listing = { petId: p.id, ownerId: shelter.id, status: "PUBLISHED" as const, title: p.title, story: `${p.name} is a sample pet used for development. The real listing text will be written by the caregiver.`, city: p.city, countryCode: "LK", publishedAt: now };
     await prisma.adoptionListing.upsert({ where: { id: `listing-${p.id}` }, create: { id: `listing-${p.id}`, ...listing }, update: listing });
