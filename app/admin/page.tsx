@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/admin-guard";
+import { requireAdmin } from "@/lib/admin-guard";
 import { getAdminStats, type DayIncome } from "@/lib/admin-stats";
 import { money, shortId } from "./format";
 
@@ -31,7 +31,7 @@ function IncomeChart({ days }: { days: DayIncome[] }) {
 }
 
 export default async function AdminOverview() {
-  await requireStaff();
+  await requireAdmin();
   const s = await getAdminStats();
   const byStatus = Object.entries(s.ordersByStatus).sort((a, b) => b[1] - a[1]);
   return (

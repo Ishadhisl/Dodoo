@@ -2,7 +2,7 @@
  "home": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 156,
+  "checked": 195,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -28,6 +28,8 @@
    "H3",
    "H3",
    "H2",
+   "H3",
+   "H3",
    "H3",
    "H3",
    "H3",
@@ -39,7 +41,7 @@
  "homeMobile": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 147,
+  "checked": 186,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -65,6 +67,8 @@
    "H3",
    "H3",
    "H2",
+   "H3",
+   "H3",
    "H3",
    "H3",
    "H3",
@@ -108,7 +112,7 @@
  "Admin overview": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 248,
+  "checked": 196,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -141,7 +145,7 @@
  "Admin orders": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 131,
+  "checked": 32,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -155,7 +159,7 @@
  "Admin products": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 335,
+  "checked": 77,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -169,7 +173,7 @@
  "Admin adoption": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 148,
+  "checked": 72,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -178,16 +182,7 @@
   "headings": [
    "H1",
    "H2",
-   "H3",
-   "H3",
-   "H3",
-   "H3",
-   "H3",
-   "H3",
-   "H3",
-   "H3",
    "H2",
-   "H3",
    "H3",
    "H3",
    "H3",
@@ -203,22 +198,63 @@
  "Admin messages": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 18,
+  "checked": 16,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
   "dupIds": [],
   "emptyLinks": [],
   "headings": [
-   "H1",
-   "H3"
+   "H1"
   ],
   "h1count": 1
  },
  "Admin delivery": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 92,
+  "checked": 94,
+  "noName": [],
+  "unlabelled": [],
+  "noAlt": [],
+  "dupIds": [],
+  "emptyLinks": [],
+  "headings": [
+   "H1"
+  ],
+  "h1count": 1
+ },
+ "Admin care centers": {
+  "tiny": [],
+  "lowContrast": [],
+  "checked": 87,
+  "noName": [],
+  "unlabelled": [],
+  "noAlt": [],
+  "dupIds": [],
+  "emptyLinks": [],
+  "headings": [
+   "H1"
+  ],
+  "h1count": 1
+ },
+ "Admin holidays": {
+  "tiny": [],
+  "lowContrast": [],
+  "checked": 27,
+  "noName": [],
+  "unlabelled": [],
+  "noAlt": [],
+  "dupIds": [],
+  "emptyLinks": [],
+  "headings": [
+   "H1"
+  ],
+  "h1count": 1
+ },
+ "Admin articles": {
+  "tiny": [],
+  "lowContrast": [],
+  "checked": 33,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -232,7 +268,7 @@
  "Admin overview mobile": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 246,
+  "checked": 194,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -265,7 +301,7 @@
  "Admin orders mobile": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 129,
+  "checked": 30,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],
@@ -279,7 +315,21 @@
  "Admin products mobile": {
   "tiny": [],
   "lowContrast": [],
-  "checked": 333,
+  "checked": 75,
+  "noName": [],
+  "unlabelled": [],
+  "noAlt": [],
+  "dupIds": [],
+  "emptyLinks": [],
+  "headings": [
+   "H1"
+  ],
+  "h1count": 1
+ },
+ "Admin care centers mobile": {
+  "tiny": [],
+  "lowContrast": [],
+  "checked": 85,
   "noName": [],
   "unlabelled": [],
   "noAlt": [],

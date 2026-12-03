@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, staffDenied } from "@/lib/http";
+import { currentAdmin, adminDenied } from "@/lib/http";
 import { allowedMoves, expireStaleOrders, type OrderStatusName } from "@/lib/orders";
 
 export const runtime = "nodejs";
@@ -8,7 +8,7 @@ const STATUSES = ["PENDING", "PAID", "PROCESSING", "SHIPPED", "DELIVERED", "CANC
 
 /** Staff: orders, newest first (?status=PAID to filter), with items, delivery address and customer. */
 export async function GET(request: Request) {
-  if (!(await currentStaff())) return staffDenied();
+  if (!(await currentAdmin())) return adminDenied();
   await expireStaleOrders().catch(() => undefined);
   const status = new URL(request.url).searchParams.get("status")?.toUpperCase();
   const rows = await prisma.order.findMany({

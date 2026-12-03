@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/admin-guard";
+import { requireAdmin } from "@/lib/admin-guard";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { allowedMoves, type OrderStatusName } from "@/lib/orders";
@@ -9,7 +9,7 @@ import { OrderActions } from "../order-actions";
 export const dynamic = "force-dynamic";
 
 export default async function AdminOrderDetail({ params }: { params: Promise<{ id: string }> }) {
-  await requireStaff();
+  await requireAdmin();
   const { id } = await params;
   const o = await prisma.order.findUnique({
     where: { id },

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, jsonError, staffDenied } from "@/lib/http";
+import { currentAdmin, jsonError, adminDenied } from "@/lib/http";
 import { escapeHtml, sendEmail } from "@/lib/email";
 import { ORDER_MOVES, releaseReservedStock, sendDeliveredEmail, type OrderStatusName } from "@/lib/orders";
 
@@ -15,8 +15,8 @@ const input = z.object({
 
 /** Staff: move an order along (PAID > PROCESSING > SHIPPED > DELIVERED), cancel it before shipping, or mark it REFUNDED after refunding in the PayHere dashboard. */
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   const { id } = await ctx.params;
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return jsonError("Choose a valid status.", 400);

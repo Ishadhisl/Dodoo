@@ -88,7 +88,23 @@ const anon = new Client();
   for (const p of pages) adminOk.push((await ADMIN.c.get(p)).status);
   check("ACC-04", "an admin gets 200 on every section", adminOk.every((s) => s === 200), adminOk.join(","));
   const modOk = (await MOD.c.get("/admin")).status;
-  check("ACC-05", "a moderator is treated like an admin (same currentStaff() rule as every admin API)", modOk === 200, String(modOk));
+  const modMoney = ["/admin", "/admin/orders", "/admin/products", "/admin/delivery", "/admin/care-centers", "/admin/holidays"], modContent = ["/admin/adoption", "/admin/messages", "/admin/articles"];
+  const mm = [], mc = [];
+  for (const p of modMoney) { const r = await MOD.c.get(p); mm.push(`${r.status}${/adoption/.test(r.headers.get("location") ?? "") ? "->adoption" : ""}`); }
+  for (const p of modContent) mc.push((await MOD.c.get(p)).status);
+  check("ACC-05", "a moderator is sent away from the money / store pages (redirect to /admin/adoption) and reaches the content pages (200)", mm.every((x) => /^30[78]->adoption$/.test(x)) && mc.every((x) => x === 200), mm.join(",") + " | " + mc.join(","));
+  const modDenied = [["GET", "/api/admin/stats"], ["GET", "/api/admin/orders"], ["GET", "/api/admin/orders/export"], ["GET", "/api/admin/delivery"], ["GET", "/api/admin/products"], ["GET", "/api/admin/providers"], ["GET", "/api/admin/holidays"], ["PATCH", "/api/admin/delivery"]];
+  const md = [];
+  for (const [m, p] of modDenied) md.push((await MOD.c.req(m, p, m === "PATCH" ? { district: "Colombo", active: true } : undefined)).status);
+  check("ACC-09", "a moderator gets 403 on every money / store API (stats, orders, export, delivery, products, providers, holidays)", md.every((x) => x === 403), md.join(","));
+  const modOkApi = [];
+  for (const p of ["/api/admin/listings", "/api/admin/messages", "/api/admin/articles"]) modOkApi.push((await MOD.c.get(p)).status);
+  check("ACC-10", "a moderator can still use the content APIs (listings, messages, articles)", modOkApi.every((x) => x === 200), modOkApi.join(","));
+  const adminApi = [];
+  for (const p of ["/api/admin/stats", "/api/admin/orders", "/api/admin/providers", "/api/admin/holidays", "/api/admin/listings"]) adminApi.push((await ADMIN.c.get(p)).status);
+  check("ACC-11", "an admin keeps full access to those APIs", adminApi.every((x) => x === 200), adminApi.join(","));
+  const modHtml = (await MOD.c.get("/admin/adoption")).text, adminHtml = (await ADMIN.c.get("/admin/adoption")).text;
+  check("ACC-12", "the moderator's menu has no Orders / Products / Delivery links, the admin's has them", !/href="\/admin\/(orders|products|delivery)"/.test(modHtml) && /href="\/admin\/orders"/.test(adminHtml));
   const apis = [["GET", "/api/admin/stats"], ["GET", "/api/admin/orders"], ["GET", "/api/admin/orders/export"], ["GET", "/api/admin/delivery"], ["GET", "/api/admin/products"], ["GET", "/api/admin/listings"], ["GET", "/api/admin/messages"]];
   const anonCodes = [], custCodes = [];
   for (const [m, p] of apis) { anonCodes.push((await anon.req(m, p)).status); custCodes.push((await CUSTOMER.c.req(m, p)).status); }

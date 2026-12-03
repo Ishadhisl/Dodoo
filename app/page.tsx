@@ -34,6 +34,18 @@ function appOrigin() {
   try { return new URL(process.env.APP_URL ?? "").origin; } catch { return ""; }
 }
 
+/**
+ * The WhatsApp community / group / channel invite link (WHATSAPP_COMMUNITY_URL in .env). Only a real WhatsApp invite address is accepted,
+ * so a typo or a wrong value can never put some other site behind the button. Without a valid link the hero keeps its plain text.
+ */
+function whatsappCommunityUrl() {
+  try {
+    const u = new URL(process.env.WHATSAPP_COMMUNITY_URL ?? "");
+    const ok = u.protocol === "https:" && ((u.hostname === "chat.whatsapp.com" && u.pathname.length > 1) || (["whatsapp.com", "www.whatsapp.com"].includes(u.hostname) && /^\/(channel|community)\//.test(u.pathname)));
+    return ok ? u.toString() : "";
+  } catch { return ""; }
+}
+
 export default async function HomePage() {
   const [html, data] = await Promise.all([readFile(path.join(process.cwd(), "public", "landing.html"), "utf8"), loadLandingData()]);
   // Comments are stripped first so a "<body>" written inside a comment can never be matched.
@@ -44,6 +56,8 @@ export default async function HomePage() {
     .replace('<div class="product-grid" id="product-grid"></div>', `<div class="product-grid" id="product-grid">${data.products.map(productCard).join("")}</div>`)
     .replace(/<div class="article-grid">[\s\S]*?<\/article><\/div>/, `<div class="article-grid">${data.articles.map(articleCard).join("")}</div>`)
     .replace(/© \d{4} Dodoo/, `© ${new Date().getFullYear()} Dodoo`);
+  const community = whatsappCommunityUrl();
+  if (community) body = body.replace('<span id="community-line">Join a community of pet people</span>', `<a class="community-link" id="community-line" href="${esc(community)}" target="_blank" rel="noopener noreferrer">Join our WhatsApp community <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a>`);
   if (!data.petsAreSamples) body = body.replace(/<p class="sample-note">Illustrative sample pets[^<]*<\/p>/, "");
   if (!data.articlesAreSamples) body = body.replace(/<p class="sample-note">Illustrative editorial cards[^<]*<\/p>/, "");
   if (!data.productsAreSamples) body = body.replace(/Illustrative products · /, "");

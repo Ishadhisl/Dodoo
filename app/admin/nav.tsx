@@ -2,25 +2,27 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
+// adminOnly = money and store operations. A MODERATOR only sees the content pages (the server blocks the others as well).
 const ITEMS = [
-  { href: "/admin", label: "Overview" },
-  { href: "/admin/orders", label: "Orders" },
-  { href: "/admin/products", label: "Products" },
-  { href: "/admin/adoption", label: "Adoption" },
-  { href: "/admin/messages", label: "Messages" },
-  { href: "/admin/delivery", label: "Delivery" }
+  { href: "/admin", label: "Overview", adminOnly: true },
+  { href: "/admin/orders", label: "Orders", adminOnly: true },
+  { href: "/admin/products", label: "Products", adminOnly: true },
+  { href: "/admin/adoption", label: "Adoption", adminOnly: false },
+  { href: "/admin/care-centers", label: "Care centers", adminOnly: true },
+  { href: "/admin/holidays", label: "Holidays", adminOnly: true },
+  { href: "/admin/articles", label: "Articles", adminOnly: false },
+  { href: "/admin/messages", label: "Messages", adminOnly: false },
+  { href: "/admin/delivery", label: "Delivery", adminOnly: true }
 ];
 
-export function AdminNav() {
+export function AdminNav({ isAdmin }: { isAdmin: boolean }) {
   const path = usePathname();
   return (
     <nav className="adm-nav" aria-label="Admin sections">
-      {ITEMS.map((i) => {
+      {ITEMS.filter((i) => isAdmin || !i.adminOnly).map((i) => {
         const current = i.href === "/admin" ? path === "/admin" : path === i.href || path.startsWith(`${i.href}/`);
         return <Link key={i.href} href={i.href} aria-current={current ? "page" : undefined}>{i.label}</Link>;
       })}
-      {/* Articles, care centers and holidays are still managed in the older admin pop-up on the shop page. */}
-      <Link href="/#admin">More tools</Link>
     </nav>
   );
 }

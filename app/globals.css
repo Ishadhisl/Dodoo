@@ -276,3 +276,8 @@ button{font-family:inherit}
 .order-muted{opacity:.78;background:#f7f7f1}
 .admin-link{font-size:14px;font-weight:700;color:var(--green-dark);text-decoration:underline;padding:10px 6px;min-height:44px;display:inline-flex;align-items:center}
 .admin-link[hidden]{display:none}
+.care-google{margin-top:14px;border:1px solid var(--line);border-radius:14px;padding:4px 14px 14px;background:#fff}
+.care-google summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.care-dodoo-title{font:700 20px var(--display);margin:22px 0 4px}
+
+.hero-social .community-link{font-size:14px;font-weight:700;color:var(--green-dark);text-decoration:underline;text-underline-offset:3px;display:inline-flex;gap:6px;align-items:center;min-height:44px}.hero-social .community-link:hover{color:#58772e}.hero-social .community-link .icon{width:14px;height:14px}

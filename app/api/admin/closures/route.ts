@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, jsonError, staffDenied } from "@/lib/http";
+import { currentAdmin, jsonError, adminDenied } from "@/lib/http";
 import { isValidDayText, parseIsoDate } from "@/lib/hours";
 
 export const runtime = "nodejs";
@@ -17,8 +17,8 @@ const input = z.object({
 
 /** Staff: add a closure for one care center (date range or until further notice, with optional special hours). */
 export async function POST(request: Request) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the closure." }, { status: 400 });
   const d = parsed.data;

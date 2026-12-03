@@ -1,4 +1,4 @@
-import { currentStaff, jsonError, staffDenied } from "@/lib/http";
+import { currentAdmin, jsonError, adminDenied } from "@/lib/http";
 import { prisma } from "@/lib/prisma";
 import { takeRateLimit } from "@/lib/rate-limit";
 import { COLOMBO_OFFSET_MS, colomboDateKey } from "@/lib/admin-stats";
@@ -14,8 +14,8 @@ const colomboStamp = (d: Date) => new Date(d.getTime() + COLOMBO_OFFSET_MS).toIS
  * The default view is "real" orders, so unpaid orders are NOT in the default export.
  */
 export async function GET(request: Request) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   if (!(await takeRateLimit(`admin-export:user:${staff.id}`, 20, 60 * 60))) return jsonError("Too many exports. Please try again later.", 429);
   const p = new URL(request.url).searchParams;
   const filter = { view: p.get("view") ?? undefined, from: p.get("from") ?? undefined, to: p.get("to") ?? undefined, q: p.get("q") ?? undefined };

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireStaff } from "@/lib/admin-guard";
+import { requireAdmin } from "@/lib/admin-guard";
 import { prisma } from "@/lib/prisma";
 import { ALL_STATUSES, buildOrderWhere } from "@/lib/admin-orders";
 import { colomboDateTime, money, shortId } from "../format";
@@ -10,7 +10,7 @@ type SP = { [key: string]: string | string[] | undefined };
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 export default async function AdminOrders({ searchParams }: { searchParams: Promise<SP> }) {
-  await requireStaff();
+  await requireAdmin();
   const sp = await searchParams;
   const filter = { view: one(sp.view) || "real", from: one(sp.from), to: one(sp.to), q: one(sp.q) };
   const page = Math.max(1, Number.parseInt(one(sp.page), 10) || 1);

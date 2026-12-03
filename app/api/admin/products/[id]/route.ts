@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, jsonError, staffDenied } from "@/lib/http";
+import { currentAdmin, jsonError, adminDenied } from "@/lib/http";
 import { productFields } from "@/lib/product-input";
 
 export const runtime = "nodejs";
@@ -11,8 +11,8 @@ type Ctx = { params: Promise<{ id: string }> };
 
 /** Staff: edit a product (any of name, description, category, price, stock, photos, species, publish / unpublish). */
 export async function PATCH(request: Request, { params }: Ctx) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   const { id } = await params;
   const parsed = patch.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the product details." }, { status: 400 });
@@ -31,8 +31,8 @@ export async function PATCH(request: Request, { params }: Ctx) {
 
 /** Staff: delete a product. If customers already ordered it, it is only unpublished (order history must keep working). */
 export async function DELETE(_request: Request, { params }: Ctx) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   const { id } = await params;
   const product = await prisma.product.findUnique({ where: { id }, select: { id: true } });
   if (!product) return jsonError("Product not found.", 404);

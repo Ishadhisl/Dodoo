@@ -1,5 +1,5 @@
-import { notFound } from "next/navigation";
-import { currentStaff } from "@/lib/http";
+import { notFound, redirect } from "next/navigation";
+import { currentAdmin, currentStaff } from "@/lib/http";
 
 /**
  * Every admin PAGE calls this first, before it reads any data.
@@ -10,4 +10,15 @@ export async function requireStaff() {
   const staff = await currentStaff();
   if (!staff) notFound();
   return staff;
+}
+
+/**
+ * Pages about money and store operations. A signed-in MODERATOR is sent to the content pages; anyone who is not staff gets the ordinary 404.
+ * The matching API routes check the same rule (currentAdmin), so hiding a link is never the only protection.
+ */
+export async function requireAdmin() {
+  const admin = await currentAdmin();
+  if (admin) return admin;
+  if (await currentStaff()) redirect("/admin/adoption");
+  notFound();
 }

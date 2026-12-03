@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, jsonError, staffDenied } from "@/lib/http";
+import { currentAdmin, jsonError, adminDenied } from "@/lib/http";
 import { cleanHours, providerFields } from "@/lib/provider-input";
 
 export const runtime = "nodejs";
@@ -11,8 +11,8 @@ const patch = z.object(providerFields).partial().extend({ hours: providerFields.
 
 /** Staff: edit a care center (details, opening hours, Poya / public-holiday closing, hide it with isActive=false). */
 export async function PATCH(request: Request, ctx: { params: Promise<{ id: string }> }) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   const { id } = await ctx.params;
   const body = await request.json().catch(() => null);
   const parsed = patch.safeParse(body);

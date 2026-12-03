@@ -378,7 +378,7 @@ async function flows() {
   });
   await T("F3", "Care search with no data (Kurunegala) shows the Google Map fallback", async () => {
     await fill("#location-input", "Kurunegala"); await submit("#care-search"); await waitFor("!!document.querySelector('iframe.care-map-google')", 10000);
-    ok(/Vet clinics/i.test(await modalText()) && /not verified by Dodoo/i.test(await modalText()), "heading/disclaimer missing"); await closeModal();
+    ok(/Care centers/i.test(await modalText()) && /on Google Maps/i.test(await modalText()), "heading/disclaimer missing"); await closeModal();
   });
   await T("F4", "Search box needs at least 2 characters (no empty request)", async () => {
     await fill("#location-input", "a"); await submit("#care-search"); await sleep(600); ok(!(await modalOpen()), "opened a dialog for 1 character"); await fill("#location-input", "");
@@ -575,36 +575,37 @@ async function flows() {
     await waitFor("(()=>{const c=[...document.querySelectorAll('[data-listing]')].find(c=>c.innerText.includes('Tom & Jerry'));return !!c&&!!c.querySelector('[data-decision=unpublish]')})()", 10000, "listing moves to Live listings");
     await go(SITE, 1500); await waitFor("/Tom & Jerry/.test(document.querySelector('#adoption-grid').innerText)", 8000, "Tom & Jerry card on home page");
   });
-    await T("O2", "Admin: add a care center (open 24 hours) → found by city search", async () => {
-    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#care-form')");
+    const clickIn = async (scope, text) => ok(await js(`(()=>{const b=[...document.querySelectorAll(${q(scope)})].find(x=>x.innerText.trim()===${q(text)});if(!b)return false;b.click();return true})()`), `button not found: ${text}`);
+    await T("O2", "Admin: add a care center (open 24 hours) in /admin/care-centers → found by city search", async () => {
+    await go(`${SITE}/admin/care-centers`, 2000); await clickIn("button", "Add a care center"); await waitFor("!!document.querySelector('form[aria-label=\"Add a care center\"]')");
     const f = { name: "QA Kurunegala Pet Clinic", address: "12 Test Road, Kurunegala", city: "Kurunegala", phone: "+94 37 000 0000", services: "Check-ups", latitude: "7.4863", longitude: "80.3647" };
-    for (const [k, v] of Object.entries(f)) await fill(`#care-form [name=${k}]`, v);
+    for (const [k, v] of Object.entries(f)) await fill(`form[aria-label="Add a care center"] [name=${k}]`, v);
     // every day: tick "Open 24 hours" (the time boxes switch off)
-    await js("document.querySelectorAll('#care-form .day-row [data-h24]').forEach(c=>{c.checked=true;c.dispatchEvent(new Event('change',{bubbles:true}))});1");
-    await submit("#care-form"); await waitToast("Added"); await closeModal();
+    await js("document.querySelectorAll('.adm-day').forEach(r=>r.querySelectorAll('input[type=checkbox]')[1].click());1");
+    await submit('form[aria-label="Add a care center"]'); await waitFor("/QA Kurunegala Pet Clinic/.test(document.body.innerText) && !document.querySelector('form[aria-label=\"Add a care center\"]')", 10000, "the new care center in the list");
     await go(SITE, 1000); await fill("#location-input", "Kurunegala"); await submit("#care-search"); await waitFor("document.querySelectorAll('.care-card').length===1", 10000);
     ok(/QA Kurunegala Pet Clinic/.test(await modalText()) && /Open 24 hours/.test(await modalText()), "clinic or open status missing"); await closeModal();
   });
-  await T("O3", "Admin: write and publish an article with a cover image", async () => {
-    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#article-form')");
-    await fill("#article-form [name=title]", "QA test article about hydration"); await fill("#article-form [name=category]", "WELLBEING"); await fill("#article-form [name=summary]", "A short test summary for the article.");
-    await fill("#article-form [name=body]", "Fresh water should always be available.\n\n## Why it matters\n- Dogs lose water by panting.\n- Cats may drink less than they need.\n\nAsk your vet if you are unsure."); await setFile("#cover-photo input[type=file]", await makePhoto("cover.jpg")); await waitFor("document.querySelectorAll('#cover-photo .thumb').length===1", 10000, "cover preview");
-    await fill("#article-form [name=coverImageAlt]", "A happy beagle"); await js("document.querySelector('#article-form [name=publish]').checked=true;1"); await submit("#article-form");
-    await waitFor(`/published/i.test(document.querySelector('#article-status')?.innerText||'')`); const href = await js("document.querySelector('#article-status a').getAttribute('href')"); await closeModal();
+  await T("O3", "Admin: write and publish an article with a cover image in /admin/articles", async () => {
+    await go(`${SITE}/admin/articles`, 2000); await clickIn("button", "Write an article"); await waitFor("!!document.querySelector('form[aria-label=\"Write an article\"]')");
+    const F = 'form[aria-label="Write an article"]';
+    await fill(`${F} [name=title]`, "QA test article about hydration"); await fill(`${F} [name=category]`, "WELLBEING"); await fill(`${F} [name=summary]`, "A short test summary for the article.");
+    await fill(`${F} [name=body]`, "Fresh water should always be available.\n\n## Why it matters\n- Dogs lose water by panting.\n- Cats may drink less than they need.\n\nAsk your vet if you are unsure."); await setFile(`${F} input[type=file]`, await makePhoto("cover.jpg")); await waitFor("!!document.querySelector('form[aria-label=\"Write an article\"] .adm-photos img')", 10000, "cover preview");
+    await fill(`${F} [name=coverImageAlt]`, "A happy beagle"); await clickIn(`${F} button`, "Publish now");
+    await waitFor("[...document.querySelectorAll('table a')].some(a=>/hydration/.test(a.innerText))", 10000, "published article link in the list"); const href = await js("[...document.querySelectorAll('table a')].find(a=>/hydration/.test(a.innerText)).getAttribute('href')");
     await go(SITE + href, 1500); ok(/hydration/i.test(await text("h1")) && (await exists(".article-cover")), "published article page broken");
     ok(/^\/media\/[0-9a-f-]{36}\.webp$/.test(await js("document.querySelector('.article-cover').getAttribute('src')")) && (await js("document.querySelector('.article-cover').naturalWidth")) > 0, "uploaded cover photo is not shown");
   });
   await T("CT2", "Admin panel lists the visitor message and 'Mark as done' removes it", async () => {
-    await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#message-list')", 8000, "messages section");
-    await waitFor(`/UI Tester/.test(document.querySelector('#message-list').innerText)`, 8000, "the visitor message");
-    await clickSel("#message-list [data-resolve]"); await waitFor("!/UI Tester/.test(document.querySelector('#message-list').innerText)", 6000, "message to disappear");
-    await closeModal();
+    await go(`${SITE}/admin/messages`, 2000); await waitFor(`/UI Tester/.test(document.body.innerText)`, 8000, "the visitor message");
+    await clickSel("[data-resolve]"); await waitFor("!/UI Tester/.test(document.body.innerText)", 8000, "message to disappear");
   });
-  await T("O5", "Admin: add a shop product → it is in the product list (LKR price)", async () => {
-    await go(SITE, 1200); await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#product-form')");
-    await fill("#product-form [name=name]", "QA test chew toy"); await fill("#product-form [name=description]", "A sturdy rubber chew toy used by the automatic test."); await fill("#product-form [name=priceLkr]", "1234.50"); await fill("#product-form [name=stockQuantity]", "7");
-    await js("document.querySelector('#product-form input[name=suitable][value=DOG]').checked=true;1"); await submit("#product-form");
-    await waitToast("Product added"); await closeModal();
+  await T("O5", "Admin: add a shop product in /admin/products → it is in the product list (LKR price)", async () => {
+    await go(`${SITE}/admin/products`, 2000); await clickIn("button", "Add a product"); await waitFor("!!document.querySelector('form[aria-label=\"Add a product\"]')");
+    const F = 'form[aria-label="Add a product"]';
+    await fill(`${F} [name=name]`, "QA test chew toy"); await fill(`${F} [name=description]`, "A sturdy rubber chew toy used by the automatic test."); await fill(`${F} [name=category]`, "Toys"); await fill(`${F} [name=price]`, "1234.50"); await fill(`${F} [name=stock]`, "7");
+    await js(`[...document.querySelectorAll('${F} label')].find(l=>/^dog$/i.test(l.innerText.trim())).querySelector('input').click();1`); await submit(F);
+    await waitFor("/QA test chew toy/.test(document.body.innerText) && !document.querySelector('form[aria-label=\"Add a product\"]')", 10000, "the new product in the table");
     const list = await js("fetch('/api/products').then(r=>r.json())"); const item = list.data.find((x) => x.name === "QA test chew toy");
     ok(item && item.priceMinor === 123450 && item.currency === "LKR" && item.stockQuantity === 7 && item.suitableFor.includes("DOG"), JSON.stringify(item));
   });
@@ -646,19 +647,6 @@ async function flows() {
   });
 }
 
-async function debug() {
-  const email = process.argv[4];
-  await uiSignIn(email, "Passw0rd!UiQa1", "Admin");
-  await go(`${SITE}/#admin`, 2500); await waitFor("!!document.querySelector('#provider-form')");
-  await sleep(1500);
-  const f = { name: "QA Debug Clinic", address: "12 Test Road, Kurunegala", city: "Kurunegala", phone: "+94 37 000 0000", services: "Check-ups", latitude: "7.4863", longitude: "80.3647" };
-  for (const [k, v] of Object.entries(f)) await fill(`#provider-form [name=${k}]`, v);
-  console.log("form valid:", await js("document.querySelector('#provider-form').checkValidity()"));
-  console.log("invalid fields:", await js("[...document.querySelectorAll('#provider-form :invalid')].map(e=>e.name+'='+e.validationMessage).join(' | ')"));
-  await submit("#provider-form"); await sleep(2500);
-  console.log("status text:", await text("#provider-status"));
-  console.log("url after:", await js("location.href"));
-}
 // ================================================================ PA: pets, adoption, rehome, payment return, admin orders
 // node --experimental-websocket qa/ui-test.mjs <outDir> pa      (needs the QA server on :3100 built with APP_URL=http://localhost:3100)
 async function petsAdoptionFlows() {
@@ -979,7 +967,7 @@ async function petsAdoptionFlows() {
 }
 
 try {
-  if (MODE === "debug") await debug(); else if (MODE === "sweep") await sweep(); else if (MODE === "pa") await petsAdoptionFlows(); else await flows();
+  if (MODE === "sweep") await sweep(); else if (MODE === "pa") await petsAdoptionFlows(); else await flows();
 } catch (e) { console.log("DRIVER ERROR:", e.message); }
 finally {
   writeFileSync(`${OUT}/results-${MODE}.json`, JSON.stringify({ results, sweepRows, problems, navRequests: navRequests.slice(0, 20) }, null, 1));

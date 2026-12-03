@@ -273,10 +273,10 @@
 
   function accountModal(mode = 'signin', note = '') {
     if (currentAccount) {
-      modal(`<div class="eyebrow">YOUR DODOO ACCOUNT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Hello, ${escapeText(currentAccount.name || 'friend')}.</h2><p>${escapeText(currentAccount.email)}</p><p id="notif-summary" class="modal-note">Checking for messages…</p><div class="modal-actions">${isStaff() ? '<a class="button button-dark" href="/admin">Admin dashboard</a>' : ''}<button type="button" class="button button-dark" id="inbox-button">My listings &amp; inquiries <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button type="button" class="button" id="orders-button">My orders</button><button type="button" class="button" id="signout-button">Sign out</button></div>`);
-      $('#orders-button').addEventListener('click', ordersModal);
-      api('/api/notifications').then((r) => { const s = $('#notif-summary'); if (s) s.textContent = r.unread ? `You have ${r.unread} new notification${r.unread === 1 ? '' : 's'}.` : 'No new notifications.'; }).catch(() => { const s = $('#notif-summary'); if (s) s.textContent = ''; });
-      $('#inbox-button').addEventListener('click', inboxModal);
+      modal(`<div class="eyebrow">YOUR DODOO ACCOUNT <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Hello, ${escapeText(currentAccount.name || 'friend')}.</h2><p>${escapeText(currentAccount.email)}</p><p id="notif-summary" class="modal-note">Checking for messages…</p><div class="modal-actions">${isStaff() ? '<a class="button button-dark" href="/admin">Admin dashboard</a>' : '<button type="button" class="button button-dark" id="inbox-button">My listings &amp; inquiries <span><svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></span></button><button type="button" class="button" id="orders-button">My orders</button>'}<button type="button" class="button" id="signout-button">Sign out</button></div>`);
+      if (!isStaff()) $('#orders-button').addEventListener('click', ordersModal);
+      if (isStaff()) { const s = $('#notif-summary'); if (s) s.remove(); } else api('/api/notifications').then((r) => { const s = $('#notif-summary'); if (s) s.textContent = r.unread ? `You have ${r.unread} new notification${r.unread === 1 ? '' : 's'}.` : 'No new notifications.'; }).catch(() => { const s = $('#notif-summary'); if (s) s.textContent = ''; });
+      if (!isStaff()) $('#inbox-button').addEventListener('click', inboxModal);
       $('#signout-button').addEventListener('click', async () => { await fetch('/api/auth/sign-out', { method: 'POST' }); currentAccount = null; await loadAccount(); closeModal(); showToast('You’re signed out.'); });
       return;
     }
@@ -826,7 +826,7 @@
   async function careModal(results = [], place = '', origin = null) {
     const withPoints = results.filter((p) => p.latitude != null && p.longitude != null);
     const list = results.map((p, i) => careCard(p, i, origin)).join('');
-    const dialog = modal(`<div class="eyebrow">GOOD CARE, CLOSE BY <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>${results.length ? 'Care around you' : (origin ? 'Vet clinics near you' : `Vet clinics ${escapeText(place)}`)}</h2><p>${results.length ? `Verified providers ${escapeText(place)}. “Open now” uses Sri Lanka time and the hours we have on file, so please call ahead.` : `${origin ? 'We don’t have any Dodoo-verified clinics within 25 km of your location yet.' : `We don’t have verified providers ${escapeText(place)} yet.`} Here is what Google Maps shows for veterinary clinics ${origin ? 'near you' : escapeText(place)}:</p><iframe class="care-map care-map-google" title="Veterinary clinics on Google Maps" loading="lazy" referrerpolicy="no-referrer" src="${googleVetEmbed(place, origin)}"></iframe><p><a class="button button-dark" href="${googleVetSearch(place, origin)}" target="_blank" rel="noopener noreferrer">Open in Google Maps <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p><p class="modal-note">These results come from Google Maps and are not verified by Dodoo. Call ahead to confirm opening hours.`}</p>${withPoints.length ? '<div id="care-map" class="care-map" role="region" aria-label="Map of care centers"></div>' : ''}${list ? `<div class="care-list">${list}</div>` : ''}${results.length ? '<p class="modal-note">Map © OpenStreetMap contributors. Only providers verified by Dodoo are listed. Dodoo does not take bookings — please call the provider.</p>' : ''}`);
+    const dialog = modal(`<div class="eyebrow">GOOD CARE, CLOSE BY <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Care centers ${origin ? 'near you' : escapeText(place)}</h2><p>Veterinary clinics ${origin ? 'near you' : escapeText(place)} on Google Maps. Please call ahead to confirm opening hours.</p><iframe class="care-map care-map-google" title="Veterinary clinics on Google Maps" loading="lazy" referrerpolicy="no-referrer" src="${googleVetEmbed(place, origin)}"></iframe><p><a class="button button-dark" href="${googleVetSearch(place, origin)}" target="_blank" rel="noopener noreferrer">Open in Google Maps <svg class="icon" aria-hidden="true"><use href="#i-arrow"/></svg></a></p><h3 class="care-dodoo-title">Dodoo care centers</h3>${results.length ? `<p class="modal-note">Care centers Dodoo has added ${origin ? 'near you' : escapeText(place)}, with their opening hours (Sri Lanka time). “Open now” uses the hours we have on file, so please call ahead.</p>` : `<p class="modal-note">We haven’t added any care centers ${origin ? 'within 25 km of you' : escapeText(place)} yet. The Google map above shows the clinics around.</p>`}${withPoints.length ? '<div id="care-map" class="care-map" role="region" aria-label="Map of Dodoo care centers"></div>' : ''}${list ? `<div class="care-list">${list}</div>` : ''}${results.length ? '<p class="modal-note">Map © OpenStreetMap contributors. Dodoo does not take bookings — please call the provider.</p>' : ''}`);
     dialog.classList.add('wide');
     if (!withPoints.length) return;
     try {
@@ -864,11 +864,11 @@
   }
   async function searchCare(params, place) {
     const result = $('.care-result');
-    result.textContent = `Searching verified providers ${place}…`;
+    result.textContent = `Searching care centers ${place}…`;
     const origin = params.lat && params.lng ? { lat: Number(params.lat), lng: Number(params.lng) } : null;
     try {
       const { data } = await api(`/api/care-centers?${new URLSearchParams(params)}`);
-      result.textContent = `${data.length} verified provider${data.length === 1 ? '' : 's'} ${place}.`;
+      result.textContent = `${data.length} care center${data.length === 1 ? '' : 's'} ${place}.`;
       careModal(data, place, origin);
     } catch (error) {
       result.textContent = '';
@@ -927,323 +927,6 @@
   // ---------- pet profile: health records, reminders, PDF, adoption (requirements 3, 4, 7) ----------
   const listToText = (a = []) => a.join(', ');
   const textToList = (t = '') => t.split(',').map((s) => s.trim()).filter(Boolean);
-  // ---------- admin: review listings, write articles (requirements 3, 5) ----------
-  // ---------- admin: care centers, opening hours, closures, holidays ----------
-  const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-  const DAY_NAME = { mon: 'Monday', tue: 'Tuesday', wed: 'Wednesday', thu: 'Thursday', fri: 'Friday', sat: 'Saturday', sun: 'Sunday' };
-  const pad2 = (t) => { const [h, m] = String(t).split(':'); return `${h.padStart(2, '0')}:${m}`; };
-  function parseDayForForm(text) {
-    const t = String(text || '').trim();
-    if (!t) return {};
-    if (/^closed$/i.test(t)) return { closed: true };
-    if (/24\s*(h|hours|hrs)|open 24/i.test(t)) return { h24: true };
-    const ranges = [...t.matchAll(/(\d{1,2}:\d{2})\s*(?:-|–|—|to)\s*(\d{1,2}:\d{2})/g)].map((m) => [pad2(m[1]), pad2(m[2])]);
-    return { ranges, overnight: ranges.some(([a, b]) => b < a) };
-  }
-  function dayRowHtml(d, text) {
-    const v = parseDayForForm(text), r = v.ranges || [];
-    const time = (n, part, val) => `<input type="time" data-${part}="${n}" value="${val || ''}" aria-label="${DAY_NAME[d]} ${part === 'from' ? 'opens' : 'closes'}${n === '2' ? ' (second shift)' : ''}">`;
-    return `<div class="day-row" data-day="${d}"><strong>${DAY_NAME[d]}</strong><label class="inline-check"><input type="checkbox" data-closed${v.closed ? ' checked' : ''}> Closed</label><label class="inline-check"><input type="checkbox" data-h24${v.h24 ? ' checked' : ''}> Open 24 hours</label><span class="times">${time('1', 'from', r[0]?.[0])} to ${time('1', 'to', r[0]?.[1])}<span class="shift2">and ${time('2', 'from', r[1]?.[0])} to ${time('2', 'to', r[1]?.[1])}</span></span><label class="inline-check"><input type="checkbox" data-overnight${v.overnight ? ' checked' : ''}> Closes after midnight</label></div>`;
-  }
-  function syncDayRow(row) {
-    const off = $('[data-closed]', row).checked || $('[data-h24]', row).checked;
-    $$('input[type="time"], [data-overnight]', row).forEach((el) => { el.disabled = off; });
-  }
-  function readDayRow(row) {
-    const name = DAY_NAME[row.dataset.day];
-    if ($('[data-closed]', row).checked) return 'Closed';
-    if ($('[data-h24]', row).checked) return 'Open 24 hours';
-    const over = $('[data-overnight]', row).checked, out = [];
-    for (const n of ['1', '2']) {
-      const from = $(`[data-from="${n}"]`, row).value, to = $(`[data-to="${n}"]`, row).value;
-      if (!from && !to) continue;
-      if (!from || !to) throw new Error(`${name}: fill in both the opening and the closing time.`);
-      if (from === to) throw new Error(`${name}: opening and closing time are the same.`);
-      if (to < from && !(over && n === '1')) throw new Error(`${name}: closing time must be after opening time. Tick "Closes after midnight" if it really closes after midnight.`);
-      out.push(`${from}-${to}`);
-    }
-    return out.join(', ');
-  }
-  function copyDayRow(from, to) {
-    for (const sel of ['[data-closed]', '[data-h24]', '[data-overnight]']) $(sel, to).checked = $(sel, from).checked;
-    for (const n of ['1', '2']) { $(`[data-from="${n}"]`, to).value = $(`[data-from="${n}"]`, from).value; $(`[data-to="${n}"]`, to).value = $(`[data-to="${n}"]`, from).value; }
-    syncDayRow(to);
-  }
-  const TYPES = { VETERINARY: 'Veterinary', EMERGENCY_HOSPITAL: 'Emergency hospital', GROOMING: 'Grooming', BOARDING: 'Boarding', TRAINING: 'Training', OTHER: 'Other' };
-  function careFormHtml(c) {
-    const v = c || {}, h = v.openingHours || {};
-    return `<form class="modal-form" id="care-form"><h4>${c ? `Edit: ${escapeText(c.name)}` : 'Add a care center'}</h4>${c ? '' : '<p class="modal-note">Tip: in Google Maps right-click the place and click the numbers at the top to copy latitude, longitude. Only add clinics you have checked yourself.</p>'}<label>Name<input name="name" required minlength="2" maxlength="150" value="${escapeText(v.name || '')}"></label><label>Type<select name="type">${Object.entries(TYPES).map(([k, n]) => `<option value="${k}"${v.type === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label><label>Address<input name="address" required minlength="5" maxlength="250" value="${escapeText(v.address || '')}"></label><label>City<input name="city" required minlength="2" maxlength="100" placeholder="e.g. Kurunegala" value="${escapeText(v.city || '')}"></label><label>Phone<input name="phone" type="tel" maxlength="40" value="${escapeText(v.phone || '')}"></label><label>Services (comma separated)<input name="services" placeholder="Check-ups, Vaccinations" value="${escapeText((v.services || []).join(', '))}"></label><label>Latitude<input name="latitude" required type="number" step="any" min="-90" max="90" placeholder="7.4863" value="${v.latitude ?? ''}"></label><label>Longitude<input name="longitude" required type="number" step="any" min="-180" max="180" placeholder="80.3647" value="${v.longitude ?? ''}"></label><fieldset class="hours-editor"><legend>Opening hours (Sri Lanka time)</legend><p class="modal-note">For each day choose Closed, Open 24 hours, or set the times. Use the second pair for a split shift (for example a lunch break).</p>${DAY_KEYS.map((d) => dayRowHtml(d, h[d])).join('')}<div class="modal-actions"><button type="button" class="button" data-copy="weekdays">Copy Monday to Tue–Fri</button><button type="button" class="button" data-copy="all">Copy Monday to all days</button></div></fieldset><label class="inline-check"><input type="checkbox" name="closedOnPoya"${v.closedOnPoya ? ' checked' : ''}> Closed on Poya days</label><label class="inline-check"><input type="checkbox" name="closedOnPublicHolidays"${v.closedOnPublicHolidays ? ' checked' : ''}> Closed on public holidays</label>${c ? `<label class="inline-check"><input type="checkbox" name="isActive"${v.isActive ? ' checked' : ''}> Shown to the public</label>` : ''}<div class="modal-actions"><button class="button button-dark" type="submit">${c ? 'Save changes' : 'Add care center'}</button>${c ? '<button type="button" class="button" data-cancel-edit>Cancel</button>' : ''}</div><p class="modal-status" id="care-status" role="status" aria-live="polite"></p></form>`;
-  }
-  function closuresHtml(c) {
-    const list = c.closures.length ? c.closures.map((x) => `<li><span>${escapeText(x.startDate)}${x.endDate ? ` to ${escapeText(x.endDate)}` : ' until further notice'} · ${escapeText(x.reason)}${x.customHours ? ` · special hours ${escapeText(x.customHours)}` : ' · closed'}</span> <button type="button" class="text-link" data-closure-del="${escapeText(x.id)}">Delete</button></li>`).join('') : '<li>No closures.</li>';
-    return `<details class="closures"><summary>Closures and special days (${c.closures.length})</summary><ul>${list}</ul><form class="modal-form closure-form" data-provider="${escapeText(c.id)}"><label>First day<input type="date" name="startDate" required></label><label>Last day (empty = until further notice)<input type="date" name="endDate"></label><label>Reason (shown to the public)<input name="reason" required maxlength="160" placeholder="e.g. Closed for renovation"></label><fieldset><legend>Special hours on those days (leave empty = closed all day)</legend><span class="times"><input type="time" name="from" aria-label="Special opening time"> to <input type="time" name="to" aria-label="Special closing time"></span></fieldset><button class="button" type="submit">Add closure</button><p class="modal-status" role="status"></p></form></details>`;
-  }
-  async function careAdmin() {
-    const root = $('#care-admin'); if (!root) return;
-    let centers = [], editing = null;
-    const draw = () => {
-      const c = centers.find((x) => x.id === editing) || null;
-      root.innerHTML = `<div class="care-admin-list">${centers.map((x) => `<article class="inbox-item"><strong>${escapeText(x.name)}</strong><small> · ${escapeText(x.city)} · ${x.isActive ? 'shown' : 'hidden'}${x.closedOnPoya ? ' · closed on Poya' : ''}${x.closedOnPublicHolidays ? ' · closed on public holidays' : ''}</small><div class="modal-actions"><button type="button" class="button" data-edit="${escapeText(x.id)}">Edit</button></div>${closuresHtml(x)}</article>`).join('') || '<p>No care centers yet.</p>'}</div>${careFormHtml(c)}`;
-      $$('.day-row', root).forEach(syncDayRow);
-    };
-    const load = async () => { try { centers = (await api('/api/admin/providers')).data; draw(); } catch (e) { root.textContent = e.message; } };
-    root.addEventListener('change', (e) => { const row = e.target.closest('.day-row'); if (row) syncDayRow(row); });
-    root.addEventListener('click', async (e) => {
-      const t = e.target;
-      if (t.closest('[data-edit]')) { editing = t.closest('[data-edit]').dataset.edit; draw(); $('#care-form').scrollIntoView({ block: 'start' }); return; }
-      if (t.closest('[data-cancel-edit]')) { editing = null; draw(); return; }
-      const copy = t.closest('[data-copy]');
-      if (copy) { const rows = $$('.day-row', root), mon = rows[0]; rows.slice(1, copy.dataset.copy === 'all' ? 7 : 5).forEach((r) => copyDayRow(mon, r)); return; }
-      const del = t.closest('[data-closure-del]');
-      if (del) { try { await api(`/api/admin/closures/${encodeURIComponent(del.dataset.closureDel)}`, { method: 'DELETE' }); showToast('Closure deleted.'); await load(); } catch (err) { showToast(err.message); } }
-    });
-    root.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const form = e.target;
-      if (form.matches('.closure-form')) {
-        const f = Object.fromEntries(new FormData(form)), st = $('.modal-status', form);
-        try {
-          if (f.from && !f.to || !f.from && f.to) throw new Error('Fill in both special times, or leave both empty.');
-          await api('/api/admin/closures', { method: 'POST', body: JSON.stringify({ providerId: form.dataset.provider, startDate: f.startDate, endDate: f.endDate || null, reason: f.reason, customHours: f.from ? `${f.from}-${f.to}` : undefined }) });
-          showToast('Closure added.'); await load();
-        } catch (err) { st.textContent = err.message; }
-        return;
-      }
-      if (!form.matches('#care-form')) return;
-      const st = $('#care-status'), fd = new FormData(form), f = Object.fromEntries(fd);
-      try {
-        const hours = {};
-        for (const row of $$('.day-row', form)) { const text = readDayRow(row); if (text) hours[row.dataset.day] = text; }
-        const body = { name: f.name, type: f.type, address: f.address, city: f.city, phone: f.phone || undefined, services: String(f.services || '').split(',').map((s) => s.trim()).filter(Boolean), latitude: Number(f.latitude), longitude: Number(f.longitude), hours, closedOnPoya: fd.has('closedOnPoya'), closedOnPublicHolidays: fd.has('closedOnPublicHolidays') };
-        if (editing) { body.isActive = fd.has('isActive'); await api(`/api/admin/providers/${encodeURIComponent(editing)}`, { method: 'PATCH', body: JSON.stringify(body) }); showToast('Care center saved.'); editing = null; }
-        else { await api('/api/admin/providers', { method: 'POST', body: JSON.stringify(body) }); showToast('Added. It now shows up in care search.'); }
-        await load();
-      } catch (err) { st.textContent = err.message; }
-    });
-    load();
-  }
-  async function holidayAdmin() {
-    const root = $('#holiday-admin'); if (!root) return;
-    const KIND = { POYA: 'Poya day', PUBLIC: 'Public holiday', OTHER: 'Other' };
-    const load = async () => {
-      try {
-        const { data, warnings } = await api('/api/admin/holidays');
-        root.innerHTML = `${warnings.map((w) => `<p class="modal-note" role="alert">${escapeText(w)}</p>`).join('')}<p class="modal-note">Enter dates from the official government holiday calendar. Dodoo never guesses them, because Poya and holiday dates change every year.</p><ul class="holiday-list">${data.map((h) => `<li><span>${escapeText(h.date)} · ${escapeText(KIND[h.kind] || h.kind)} · ${escapeText(h.name)}</span> <button type="button" class="text-link" data-holiday-del="${escapeText(h.id)}">Delete</button></li>`).join('') || '<li>No holidays entered yet.</li>'}</ul><form class="modal-form" id="holiday-form"><label>Date<input type="date" name="date" required></label><label>Name<input name="name" required maxlength="120" placeholder="e.g. Unduvap Full Moon Poya Day"></label><label>Type<select name="kind">${Object.entries(KIND).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select></label><button class="button" type="submit">Add holiday</button><p class="modal-status" id="holiday-status" role="status"></p></form>`;
-      } catch (e) { root.textContent = e.message; }
-    };
-    root.addEventListener('click', async (e) => {
-      const del = e.target.closest('[data-holiday-del]'); if (!del) return;
-      try { await api(`/api/admin/holidays/${encodeURIComponent(del.dataset.holidayDel)}`, { method: 'DELETE' }); await load(); } catch (err) { showToast(err.message); }
-    });
-    root.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      try { await api('/api/admin/holidays', { method: 'POST', body: JSON.stringify(f) }); showToast('Holiday saved.'); await load(); } catch (err) { $('#holiday-status').textContent = err.message; }
-    });
-    load();
-  }
-
-  // ---------- admin: photo picker (uploads to /api/admin/media before saving) ----------
-  const ADMIN_SPECIES = [['DOG', 'Dogs'], ['CAT', 'Cats'], ['BIRD', 'Birds'], ['SMALL_ANIMAL', 'Small animals'], ['REPTILE', 'Reptiles'], ['OTHER', 'Other pets']];
-  const pickerHtml = (id, label, max) => `<div class="photo-picker" id="${id}" data-max="${max}"><span class="picker-label">${label}</span><div class="picker-thumbs"></div><label class="button picker-add"><input type="file" accept="image/jpeg,image/png,image/webp" hidden> Add a photo</label><p class="modal-status" role="status" aria-live="polite"></p></div>`;
-  function wirePicker(root, initial = []) {
-    const items = [...initial];
-    const thumbs = $('.picker-thumbs', root), status = $('.modal-status', root), input = $('input[type="file"]', root), add = $('.picker-add', root);
-    const draw = () => {
-      thumbs.innerHTML = items.map((it, i) => `<span class="thumb"><img src="${escapeText(it.url)}" alt="Photo ${i + 1} preview"><button type="button" data-rm="${i}" aria-label="Remove photo ${i + 1}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></span>`).join('');
-      add.hidden = items.length >= +root.dataset.max;
-    };
-    input.addEventListener('change', async () => {
-      const file = input.files[0]; input.value = '';
-      if (!file) return;
-      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) { status.textContent = 'Use a JPG, PNG or WebP photo.'; return; }
-      if (file.size > 5242880) { status.textContent = 'That photo is over 5 MB. Please choose a smaller one.'; return; }
-      status.textContent = 'Uploading…';
-      try {
-        const fd = new FormData(); fd.append('file', file);
-        const res = await fetch('/api/admin/media', { method: 'POST', body: fd });
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(json.error || 'The upload failed. Please try again.');
-        items.push(json.data); status.textContent = ''; draw();
-      } catch (error) { status.textContent = error.message; }
-    });
-    thumbs.addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) { items.splice(+b.dataset.rm, 1); draw(); } });
-    draw();
-    return { items, clear() { items.length = 0; draw(); } };
-  }
-
-  // ---------- admin: shop products (list, edit, publish / unpublish, delete) ----------
-  async function productAdmin() {
-    const root = $('#product-admin'); if (!root) return;
-    let products = [], editing = null, picker = null;
-    const CATEGORIES = ['Food', 'Walking', 'Home', 'Toys', 'Health', 'Grooming', 'Other'];
-    const listHtml = () => products.map((p) => `<article class="inbox-item" data-product-row="${escapeText(p.id)}"><strong>${escapeText(p.name)}</strong><small> · ${escapeText(p.category)} · ${escapeText(formatPrice(p.priceMinor, p.currency))} · stock ${p.stockQuantity} · ${p.isPublished ? 'in the shop' : 'hidden'}</small><div class="modal-actions"><button type="button" class="button" data-p-edit>Edit</button><button type="button" class="button" data-p-toggle>${p.isPublished ? 'Unpublish' : 'Publish'}</button><button type="button" class="button" data-p-delete>Delete</button></div></article>`).join('') || '<p>No products yet.</p>';
-    const formHtml = (p) => {
-      const v = p || {}, cats = CATEGORIES.includes(v.category) || !v.category ? CATEGORIES : [v.category, ...CATEGORIES];
-      return `<form class="modal-form" id="product-form"><h4>${p ? `Edit: ${escapeText(p.name)}` : 'Add a product'}</h4><label>Name<input name="name" required minlength="3" maxlength="160" value="${escapeText(v.name || '')}"></label><label>Short description<textarea name="description" required minlength="10" maxlength="2000" rows="2">${escapeText(v.description || '')}</textarea></label><label>Category<select name="category">${cats.map((c) => `<option${c === v.category ? ' selected' : ''}>${escapeText(c)}</option>`).join('')}</select></label><label>Price (LKR)<input name="priceLkr" type="number" min="1" step="0.01" required value="${p ? (p.priceMinor / 100).toFixed(2) : ''}"></label><label>Stock quantity<input name="stockQuantity" type="number" min="0" step="1" required value="${p ? p.stockQuantity : 10}"></label>${pickerHtml('product-photos', 'Photos (up to 5, JPG / PNG / WebP, max 5 MB each)', 5)}<fieldset class="choice-grid"><legend>Suitable for</legend>${ADMIN_SPECIES.map(([k, n]) => `<label><input type="checkbox" name="suitable" value="${k}"${(v.suitableFor || []).includes(k) ? ' checked' : ''}> ${n}</label>`).join('')}</fieldset><label class="inline-check"><input type="checkbox" name="publish"${!p || p.isPublished ? ' checked' : ''}> Show in the shop</label><div class="modal-actions"><button class="button button-dark" type="submit">${p ? 'Save changes' : 'Add product'}</button>${p ? '<button type="button" class="button" data-p-cancel>Cancel</button>' : ''}</div><p class="modal-status" id="product-status" role="status" aria-live="polite"></p></form>`;
-    };
-    const draw = () => {
-      const p = products.find((x) => x.id === editing) || null;
-      root.innerHTML = `<div class="product-admin-list">${listHtml()}</div>${formHtml(p)}`;
-      picker = wirePicker($('#product-photos', root), p ? p.imageKeys.map((k, i) => ({ key: k, url: p.imageUrls[i] || k })) : []);
-    };
-    const load = async () => { try { products = (await api('/api/admin/products')).data; draw(); } catch (e) { root.textContent = e.message; } };
-    root.addEventListener('click', async (e) => {
-      const row = e.target.closest('[data-product-row]'), id = row?.dataset.productRow, p = products.find((x) => x.id === id);
-      if (e.target.closest('[data-p-edit]') && p) { editing = id; draw(); $('#product-form', root).scrollIntoView({ block: 'start' }); return; }
-      if (e.target.closest('[data-p-cancel]')) { editing = null; draw(); return; }
-      if (e.target.closest('[data-p-toggle]') && p) {
-        try { await api(`/api/admin/products/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ publish: !p.isPublished }) }); showToast(p.isPublished ? 'Product hidden from the shop.' : 'Product is back in the shop.'); await load(); } catch (err) { showToast(err.message); }
-        return;
-      }
-      if (e.target.closest('[data-p-delete]') && p) {
-        if (!window.confirm(`Delete “${p.name}”? If customers have already ordered it, it is only hidden so their order history keeps working.`)) return;
-        try { const { data } = await api(`/api/admin/products/${encodeURIComponent(id)}`, { method: 'DELETE' }); showToast(data.deleted ? 'Product deleted.' : 'It has orders, so it was hidden instead of deleted.'); if (editing === id) editing = null; await load(); } catch (err) { showToast(err.message); }
-      }
-    });
-    root.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const form = e.target, fd = new FormData(form), f = Object.fromEntries(fd), st = $('#product-status', root);
-      const body = { name: f.name, description: f.description, category: f.category, priceLkr: Number(f.priceLkr), stockQuantity: Number(f.stockQuantity), images: picker.items.map((i) => i.key), suitableFor: fd.getAll('suitable'), publish: fd.has('publish') };
-      try {
-        if (editing) await api(`/api/admin/products/${encodeURIComponent(editing)}`, { method: 'PATCH', body: JSON.stringify(body) });
-        else await api('/api/admin/products', { method: 'POST', body: JSON.stringify(body) });
-        showToast(editing ? 'Product saved.' : 'Product added. Reload the home page to see it in the shop.'); editing = null; await load();
-      } catch (err) { st.textContent = err.message; }
-    });
-    load();
-  }
-
-  // ---------- admin: orders ----------
-  async function orderAdmin() {
-    const root = $('#order-admin'); if (!root) return;
-    const LABEL = { PROCESSING: 'Start processing', SHIPPED: 'Mark as shipped', DELIVERED: 'Mark as delivered', CANCELLED: 'Cancel order', REFUNDED: 'Mark as refunded' };
-    let orders = [], filter = '';
-    const money = (o, m) => escapeText(formatPrice(m, o.currency));
-    const card = (o) => {
-      const a = o.shippingAddress || {};
-      // The buttons come from the server (the same MOVES table the API enforces): an unpaid order never offers Ship.
-      const moves = o.allowedMoves || [];
-      return `<article class="inbox-item" data-order-row="${escapeText(o.id)}"><strong>Order ${escapeText(o.id.slice(-8).toUpperCase())}</strong> <span class="status-pill status-${escapeText(o.status.toLowerCase())}">${escapeText(o.status.toLowerCase())}</span><small> · ${escapeText(new Date(o.createdAt).toLocaleString())}</small>${o.attentionNote ? `<p class="reject-note" role="alert"><strong>Needs attention:</strong> ${escapeText(o.attentionNote)}</p>` : ''}<p>${o.items.map((i) => `${escapeText(i.productName)} × ${i.quantity}`).join('<br>')}</p><p><strong>${escapeText([a.firstName, a.lastName].filter(Boolean).join(' '))}</strong> · <a href="tel:${escapeText(a.phone || '')}">${escapeText(a.phone || '')}</a> · ${escapeText(o.user.email)}<br>${escapeText(a.address || '')}, ${escapeText(a.city || '')}${a.postalCode ? ` ${escapeText(a.postalCode)}` : ''} · ${escapeText(a.district || '')}</p><p>Items ${money(o, o.subtotalMinor)} + delivery ${money(o, o.shippingMinor)} = <strong>${money(o, o.totalMinor)}</strong>${o.trackingNumber ? `<br>Shipped with ${escapeText(o.carrier || '')}, tracking ${escapeText(o.trackingNumber)}` : ''}</p>${moves.length ? `<div class="modal-actions">${moves.map((m) => `<button type="button" class="button${m === 'CANCELLED' || m === 'REFUNDED' ? '' : ' button-dark'}" data-o-move="${m}">${LABEL[m]}</button>`).join('')}</div><div class="o-ship" hidden><label>Courier<input name="carrier" placeholder="e.g. Pronto, Domex"><small class="field-error" role="alert"></small></label><label>Tracking number<input name="trackingNumber"><small class="field-error" role="alert"></small></label><button type="button" class="button button-dark" data-o-ship-confirm>Confirm shipped</button></div>` : ''}<p class="modal-status" role="status"></p></article>`;
-    };
-    const draw = () => {
-      root.innerHTML = `<label>Show<select id="order-filter"><option value="">All orders</option>${['PENDING', 'PAID', 'PROCESSING', 'SHIPPED', 'DELIVERED', 'CANCELLED', 'REFUNDED'].map((s) => `<option value="${s}"${s === filter ? ' selected' : ''}>${s.toLowerCase()}</option>`).join('')}</select></label><div class="inbox-list">${orders.map(card).join('') || '<p>No orders here.</p>'}</div>`;
-    };
-    const load = async () => { try { orders = (await api(`/api/admin/orders${filter ? `?status=${filter}` : ''}`)).data; draw(); } catch (e) { root.textContent = e.message; } };
-    const move = async (row, status, extra = {}) => {
-      const st = $('.modal-status', row);
-      try { await api(`/api/admin/orders/${encodeURIComponent(row.dataset.orderRow)}`, { method: 'PATCH', body: JSON.stringify({ status, ...extra }) }); showToast(`Order is now ${status.toLowerCase()}.`); await load(); }
-      catch (err) { st.textContent = err.message; }
-    };
-    root.addEventListener('change', (e) => { if (e.target.id === 'order-filter') { filter = e.target.value; load(); } });
-    root.addEventListener('click', (e) => {
-      const row = e.target.closest('[data-order-row]'); if (!row) return;
-      const mv = e.target.closest('[data-o-move]');
-      if (mv) {
-        if (mv.dataset.oMove === 'SHIPPED') { $('.o-ship', row).hidden = false; $('.o-ship input', row).focus(); return; }
-        // Cancel and Refund ask for a second tap (no browser pop-up).
-        if ((mv.dataset.oMove === 'REFUNDED' || mv.dataset.oMove === 'CANCELLED') && mv.dataset.confirm !== 'yes') {
-          mv.dataset.confirm = 'yes';
-          $('.modal-status', row).textContent = mv.dataset.oMove === 'REFUNDED' ? 'Only mark an order as refunded after you refunded the money in the PayHere dashboard. Tap the button again to confirm.' : 'The items go back into stock. If the customer already paid, refund them in the PayHere dashboard too. Tap the button again to confirm.';
-          return;
-        }
-        move(row, mv.dataset.oMove);
-      }
-      if (e.target.closest('[data-o-ship-confirm]')) {
-        const c = $('[name="carrier"]', row), t = $('[name="trackingNumber"]', row), errs = $$('.o-ship .field-error', row);
-        errs.forEach((x) => { x.textContent = ''; }); c.removeAttribute('aria-invalid'); t.removeAttribute('aria-invalid');
-        const carrier = c.value.trim(), trackingNumber = t.value.trim();
-        if (carrier.length < 2) { errs[0].textContent = 'Enter the courier name.'; c.setAttribute('aria-invalid', 'true'); c.focus(); return; }
-        if (trackingNumber.length < 3) { errs[1].textContent = 'Enter the tracking number.'; t.setAttribute('aria-invalid', 'true'); t.focus(); return; }
-        move(row, 'SHIPPED', { carrier, trackingNumber });
-      }
-    });
-    load();
-  }
-
-  // ---------- admin: delivery fees per district ----------
-  async function deliveryAdmin() {
-    const root = $('#delivery-admin'); if (!root) return;
-    try {
-      const { data, defaultFeeMinor } = await api('/api/admin/delivery');
-      root.innerHTML = `<p class="modal-note">Fee in rupees for each district. Leave the fee empty to use the default (${escapeText(formatPrice(defaultFeeMinor, 'LKR'))}). Untick “We deliver here” to stop orders to that district.</p><div class="delivery-grid">${data.map((r) => `<form class="delivery-row" data-district="${escapeText(r.district)}"><strong>${escapeText(r.district)}</strong><label class="sr-only" for="fee-${escapeText(r.district)}">Delivery fee for ${escapeText(r.district)} (LKR)</label><input id="fee-${escapeText(r.district)}" name="fee" type="number" min="0" step="0.01" placeholder="${(defaultFeeMinor / 100).toFixed(2)}" value="${r.feeMinor == null ? '' : (r.feeMinor / 100).toFixed(2)}"><label class="inline-check"><input type="checkbox" name="active"${r.active ? ' checked' : ''}> We deliver here</label><button class="button" type="submit">Save</button><span class="modal-status" role="status"></span></form>`).join('')}</div>`;
-      root.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const form = e.target, st = $('.modal-status', form), fee = form.elements.fee.value;
-        try {
-          await api('/api/admin/delivery', { method: 'PATCH', body: JSON.stringify({ district: form.dataset.district, feeLkr: fee === '' ? null : Number(fee), active: form.elements.active.checked }) });
-          st.textContent = 'Saved.';
-        } catch (err) { st.textContent = err.message; }
-      });
-    } catch (e) { root.textContent = e.message; }
-  }
-
-  async function adminModal() {
-    modal(`<div class="eyebrow">ADMIN <span><svg class="icon" aria-hidden="true"><use href="#i-spark"/></svg></span></div><h2>Waiting for review</h2><div class="inbox-list" id="review-list">Loading…</div><h3>Live listings</h3><div class="inbox-list" id="live-list">Loading…</div><h3>Messages from visitors</h3><div class="inbox-list" id="message-list">Loading…</div><h3>Care centers</h3><div id="care-admin">Loading…</div><h3>Holidays (Poya days and public holidays)</h3><div id="holiday-admin">Loading…</div><h3>Shop products</h3><div id="product-admin">Loading…</div><h3>Orders</h3><div id="order-admin">Loading…</div><h3>Delivery fees</h3><div id="delivery-admin">Loading…</div><h3>Write an article</h3><form class="modal-form" id="article-form"><label>Title<input name="title" required minlength="5" maxlength="180"></label><label>Category<input name="category" required maxlength="80" placeholder="e.g. DISEASES"></label><label>Summary<input name="summary" required minlength="10" maxlength="400"></label><label>Body<textarea name="body" required minlength="50" rows="8"></textarea></label><label>Body formatting: blank line = new paragraph, "## " = heading, "- " = bullet, **bold**, ![caption](https://images.unsplash.com/…) = image</label>${pickerHtml('cover-photo', 'Cover photo (JPG / PNG / WebP, max 5 MB)', 1)}<label>Cover image description (for screen readers)<input name="coverImageAlt" maxlength="200" placeholder="e.g. A beagle resting on a blanket"></label><label>Reviewed by (vet name)<input name="reviewerName" maxlength="120"></label><label><input type="checkbox" name="publish"> Publish now</label><button class="button button-dark" type="submit">Save article</button><p class="modal-status" id="article-status" role="status" aria-live="polite"></p></form>`);
-    const list = $('#review-list'), liveList = $('#live-list');
-    const adminCard = (l, live) => {
-      const photos = l.pet.photos.length ? `<div class="admin-photos">${l.pet.photos.map((u, i) => `<img src="${escapeText(u)}" alt="Photo ${i + 1} of ${escapeText(l.pet.name)}" width="96" height="96">`).join('')}</div>` : '<p class="reject-note">No photos.</p>';
-      const facts = `<dl class="facts"><div><dt>Owner</dt><dd>${escapeText(l.owner.name)} (${escapeText(l.owner.email)})</dd></div><div><dt>Contact phone</dt><dd>${l.contactPhone ? `<a href="tel:${escapeText(l.contactPhone)}">${escapeText(l.contactPhone)}</a>` : '—'}</dd></div><div><dt>Neutered</dt><dd>${yesNo(l.neutered)}</dd></div><div><dt>Vaccinated</dt><dd>${yesNo(l.vaccinated)}</dd></div></dl>`;
-      const reason = `<div class="review-reason"><input data-reason aria-label="Reason" placeholder="${live ? 'Reason for taking it offline (required)' : 'Reason (required to reject)'}" autocomplete="off"><small class="field-error" role="alert"></small></div>`;
-      const buttons = live
-        ? `<button type="button" class="button" data-decision="unpublish">Unpublish</button>`
-        : `<button type="button" class="button button-dark" data-decision="approve">Approve</button><button type="button" class="button danger" data-decision="reject">Reject</button>`;
-      return `<article class="inbox-item admin-listing" data-id="${escapeText(l.id)}"><strong>${escapeText(l.pet.name)} · ${escapeText(l.title)}</strong><small> · ${escapeText([l.pet.species.replace('_', ' ').toLowerCase(), l.pet.breed, SEX_LABEL[l.pet.sex], ageText(l.pet.birthDate), l.city].filter(Boolean).join(' · '))}</small>${photos}<p>${escapeText(l.story)}</p>${l.adoptionDetails ? `<p><em>${escapeText(l.adoptionDetails)}</em></p>` : ''}${facts}${reason}<div class="modal-actions">${buttons}</div></article>`;
-    };
-    const loadQueue = async () => { try {
-      const { data } = await api('/api/admin/listings');
-      list.innerHTML = data.length ? data.map((l) => adminCard(l, false)).join('') : '<p>Nothing to review.</p>';
-    } catch (error) { list.textContent = error.message; } };
-    const loadLive = async () => { try {
-      const { data } = await api('/api/admin/listings?status=PUBLISHED');
-      liveList.innerHTML = data.length ? data.map((l) => adminCard(l, true)).join('') : '<p>No live listings.</p>';
-    } catch (error) { liveList.textContent = error.message; } };
-    // Approve / Reject / Unpublish. Reject and Unpublish need a reason of at least 5 characters (checked here and on the server).
-    const decide = async (e) => {
-      const btn = e.target.closest('[data-decision]'); if (!btn) return;
-      const card = btn.closest('.admin-listing'), input = $('[data-reason]', card), err = $('.field-error', card), decision = btn.dataset.decision;
-      const reason = input.value.trim();
-      err.textContent = ''; input.removeAttribute('aria-invalid');
-      if (decision !== 'approve' && reason.length < 5) { err.textContent = 'Write a reason of at least 5 characters.'; input.setAttribute('aria-invalid', 'true'); input.focus(); return; }
-      btn.disabled = true;
-      try {
-        await api(`/api/admin/listings/${encodeURIComponent(card.dataset.id)}`, { method: 'POST', body: JSON.stringify({ decision, ...(reason ? { reason } : {}) }) });
-        showToast(decision === 'approve' ? 'Listing published.' : decision === 'reject' ? 'Listing rejected. The owner was told why.' : 'Listing taken offline. The owner was told why.');
-        await Promise.all([loadQueue(), loadLive()]);
-      } catch (error) {
-        if (error.fields && error.fields.reason) { err.textContent = error.fields.reason; input.setAttribute('aria-invalid', 'true'); input.focus(); } else showToast(error.message);
-        btn.disabled = false;
-      }
-    };
-    list.addEventListener('click', decide);
-    liveList.addEventListener('click', decide);
-    const mlist = $('#message-list');
-    const loadMessages = async () => { try {
-      const { data } = await api('/api/admin/messages');
-      mlist.innerHTML = data.length ? data.map((m) => `<article class="inbox-item"><strong>${escapeText(m.topic)}</strong><small> · ${escapeText(m.name)} (<a href="mailto:${escapeText(m.email)}">${escapeText(m.email)}</a>) · ${new Date(m.createdAt).toLocaleString()}</small><p>${escapeText(m.message)}</p><div class="modal-actions"><button type="button" class="button" data-resolve="${escapeText(m.id)}">Mark as done</button></div></article>`).join('') : '<p>No new messages.</p>';
-    } catch (error) { mlist.textContent = error.message; } };
-    mlist.addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-resolve]'); if (!b) return;
-      try { await api('/api/admin/messages', { method: 'POST', body: JSON.stringify({ id: b.dataset.resolve }) }); b.closest('.inbox-item').remove(); showToast('Marked as done.'); }
-      catch (error) { showToast(error.message); }
-    });
-    const coverPicker = wirePicker($('#cover-photo'));
-    $('#article-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const form = e.currentTarget; const f = Object.fromEntries(new FormData(form));
-      try { const { data } = await api('/api/admin/articles', { method: 'POST', body: JSON.stringify({ title: f.title, category: f.category, summary: f.summary, body: f.body, reviewerName: f.reviewerName || undefined, coverImageUrl: coverPicker.items[0]?.key, coverImageAlt: f.coverImageAlt || undefined, publish: f.publish === 'on' }) }); $('#article-status').innerHTML = data.status === 'PUBLISHED' ? `Published: <a href="/articles/${encodeURIComponent(data.slug)}">view article</a>` : 'Saved as draft.'; form.reset(); coverPicker.clear(); }
-      catch (error) { $('#article-status').textContent = error.message; }
-    });
-    loadQueue();
-    loadLive();
-    loadMessages();
-    careAdmin();
-    holidayAdmin();
-    productAdmin();
-    orderAdmin();
-    deliveryAdmin();
-  }
-
   // ---------- contact / support ----------
   function contactModal(topic) {
     const topics = ['Question', 'Problem with the site', 'Order or payment', 'Adoption', 'Care centers', 'Other'];
@@ -1465,7 +1148,7 @@
   paintSaved();
   drawOwnedPets([]);
   updateCart();
-  const openAdminFromHash = () => { if (location.hash === '#admin' && isStaff() && !$('#modal-root .modal')) adminModal(); };
+  const openAdminFromHash = () => { if (location.hash === '#admin' && isStaff()) location.assign('/admin'); }; // the old admin pop-up is gone: everything lives in /admin
   window.addEventListener('hashchange', openAdminFromHash);
   loadAccount().then(() => {
     if (paymentToTrack) { if (currentAccount) trackPayment(paymentToTrack); else requireSignIn('Sign in to see your order status.', () => trackPayment(paymentToTrack)); }

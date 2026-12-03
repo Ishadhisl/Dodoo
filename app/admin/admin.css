@@ -69,3 +69,14 @@
   .adm-main{padding:18px 14px 50px}
   .adm-main h1{font-size:24px}
 }
+/* care centers, holidays, articles */
+.adm-wide{max-width:820px}
+.adm-check{display:flex;gap:8px;align-items:center;min-height:44px;font-weight:600}
+.adm-hours{border:1px solid #cfd4c2;border-radius:12px;padding:12px;display:grid;gap:8px}
+.adm-hours legend{font-weight:700;padding:0 6px}
+.adm-day{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 0;border-top:1px solid #eef0e6}
+.adm-day>strong{width:96px}
+.adm-times{display:inline-flex;flex-wrap:wrap;gap:6px;align-items:center}
+.adm-times input[type="time"]{font:16px var(--sans);padding:8px;border:1px solid #cfd4c2;border-radius:10px;min-height:44px}
+.adm-closures{margin-top:10px}.adm-closures summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.adm-closures li{margin:6px 0}

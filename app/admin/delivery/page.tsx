@@ -1,11 +1,11 @@
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/admin-guard";
+import { requireAdmin } from "@/lib/admin-guard";
 import { DistrictToggle } from "./district-toggle";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminDelivery() {
-  await requireStaff();
+  await requireAdmin();
   const rows = await prisma.deliveryRate.findMany({ orderBy: { district: "asc" }, select: { district: true, active: true } });
   return (
     <>

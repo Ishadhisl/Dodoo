@@ -1,2 +1,3 @@
-2026/12/03-12:49:36.677 1d7c Creating DB C:\Users\ishad\Projects\Dodoo-app\qa\screens\a11y\profile\Default\shared_proto_db since it was missing.
-2026/12/03-12:49:36.701 1d7c Reusing MANIFEST C:\Users\ishad\Projects\Dodoo-app\qa\screens\a11y\profile\Default\shared_proto_db/MANIFEST-000001
+2026/12/03-20:09:09.315 a728 Reusing MANIFEST C:\Users\ishad\Projects\Dodoo-app\qa\screens\a11y\profile\Default\shared_proto_db/MANIFEST-000001
+2026/12/03-20:09:09.316 a728 Recovering log #3
+2026/12/03-20:09:09.318 a728 Reusing old log C:\Users\ishad\Projects\Dodoo-app\qa\screens\a11y\profile\Default\shared_proto_db/000003.log 

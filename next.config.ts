@@ -24,6 +24,8 @@ const csp = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+  // QA builds use NEXT_DIST_DIR=.next-qa so they never overwrite the folder of a running dev server.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   poweredByHeader: false,
   output: "standalone",
   turbopack: { root: process.cwd() },

@@ -4,393 +4,392 @@
    "id": "A1",
    "title": "Page loads: title, one h1, landmarks, language",
    "status": "PASS",
-   "ms": 2108
+   "ms": 2271
   },
   {
    "id": "A2",
    "title": "Brand fonts (DM Sans, Manrope) load",
    "status": "PASS",
-   "ms": 3
+   "ms": 2
   },
   {
    "id": "A3",
    "title": "Server-rendered HTML has cards, brand 'Dodoo.' and current year",
    "status": "PASS",
-   "ms": 76
+   "ms": 42
   },
   {
    "id": "A4",
    "title": "Every image on the home page loads (lazy images included)",
-   "status": "FAIL",
-   "ms": 5668,
-   "detail": "14 broken: hoto-1552053831-71594a27632d?auto=format&fit=crop&w=650&q=82 | hoto-1543466835-00a7907e9de1?auto=format&fit=crop&w=650&q=82 | o-1480044965905-02098d419e96?auto=format&fit=crop&w=650&q=82 | o-1585110396000-c9ffd4e4b308?auto=format&fit=crop&w=650&q=82 | o-1573865526739-10659fec78a5?auto=for"
+   "status": "PASS",
+   "ms": 5635
   },
   {
    "id": "A5",
    "title": "No sideways scrolling (desktop)",
    "status": "PASS",
-   "ms": 1135
+   "ms": 1162
   },
   {
    "id": "A6",
    "title": "Skip-to-content link is the first Tab stop",
    "status": "PASS",
-   "ms": 1166
+   "ms": 1174
   },
   {
    "id": "A7",
    "title": "Background is light green with paw pattern",
    "status": "PASS",
-   "ms": 1
+   "ms": 2
   },
   {
    "id": "B1",
    "title": "Dialog: labelled, Escape still works after Tab, focus returns",
    "status": "PASS",
-   "ms": 3625
+   "ms": 1886
   },
   {
    "id": "B2",
    "title": "Dialog: Tab key stays trapped inside",
    "status": "PASS",
-   "ms": 93
+   "ms": 36
   },
   {
    "id": "B3",
    "title": "Dialog closes with the × button and by clicking outside",
    "status": "PASS",
-   "ms": 539
+   "ms": 531
   },
   {
    "id": "Cvet",
    "title": "Search \"vet\" jumps to #care",
    "status": "PASS",
-   "ms": 1967
+   "ms": 1983
   },
   {
    "id": "Cshop",
    "title": "Search \"shop\" jumps to #shop",
    "status": "PASS",
-   "ms": 1997
+   "ms": 1984
   },
   {
    "id": "Carticle",
    "title": "Search \"article\" jumps to #articles",
    "status": "PASS",
-   "ms": 1966
+   "ms": 1980
   },
   {
    "id": "Cadopt",
    "title": "Search \"adopt\" jumps to #adoption",
    "status": "PASS",
-   "ms": 1981
+   "ms": 1963
   },
   {
    "id": "Csick",
    "title": "Search \"sick\" jumps to #health",
    "status": "PASS",
-   "ms": 1966
+   "ms": 1983
   },
   {
    "id": "C-none",
    "title": "Search with no match says so (does not guess)",
    "status": "PASS",
-   "ms": 279
+   "ms": 262
   },
   {
    "id": "D1",
    "title": "Sign-in with wrong password shows an error and re-enables the button",
    "status": "PASS",
-   "ms": 1864
+   "ms": 1848
   },
   {
    "id": "D2",
    "title": "Sign-up: password shorter than 8 characters is blocked by the form",
    "status": "PASS",
-   "ms": 1666
+   "ms": 1649
   },
   {
    "id": "D3",
    "title": "'Forgot your password' → reset email → reset page → new password works",
    "status": "PASS",
-   "ms": 10538
+   "ms": 10628
   },
   {
    "id": "D4",
    "title": "Signing in with an unverified account explains it and sends a new verification email",
    "status": "PASS",
-   "ms": 2999
+   "ms": 2942
   },
   {
    "id": "D5",
    "title": "Password eye icon shows and hides the password (sign-in and sign-up)",
    "status": "PASS",
-   "ms": 1929
+   "ms": 1913
   },
   {
    "id": "D6",
    "title": "'Make Dodoo yours' check-boxes are laid out in two tidy columns",
    "status": "PASS",
-   "ms": 5595
+   "ms": 4577
   },
   {
    "id": "CT1",
    "title": "Footer 'Contact us' and 'Support' open a working contact form (not a dead mail link)",
    "status": "PASS",
-   "ms": 3331
+   "ms": 3081
   },
   {
    "id": "E1",
    "title": "Cart: add the same product twice, quantity, total, remove",
    "status": "PASS",
-   "ms": 4844
+   "ms": 3746
   },
   {
    "id": "E2",
    "title": "Checkout while signed out asks you to sign in",
    "status": "PASS",
-   "ms": 501
+   "ms": 500
   },
   {
    "id": "F1",
    "title": "Care search by city (Colombo): map, cards, status, hours, directions link",
    "status": "PASS",
-   "ms": 2044
+   "ms": 2063
   },
   {
    "id": "F2",
    "title": "Care search by postcode (00700) finds the clinic",
    "status": "PASS",
-   "ms": 492
+   "ms": 485
   },
   {
    "id": "F3",
    "title": "Care search with no data (Kurunegala) shows the Google Map fallback",
    "status": "PASS",
-   "ms": 500
+   "ms": 499
   },
   {
    "id": "F4",
    "title": "Search box needs at least 2 characters (no empty request)",
    "status": "PASS",
-   "ms": 625
+   "ms": 621
   },
   {
    "id": "F5",
    "title": "'Use my location' (Colombo GPS) shows nearest clinics with distance",
    "status": "PASS",
-   "ms": 1841
+   "ms": 1853
   },
   {
    "id": "F6",
    "title": "'Use my location' (Kurunegala GPS) shows Google Map for your spot",
    "status": "PASS",
-   "ms": 1862
+   "ms": 1834
   },
   {
    "id": "G1",
    "title": "Chatbot: urgent English message → emergency alert (no AI)",
    "status": "PASS",
-   "ms": 1604
+   "ms": 1607
   },
   {
    "id": "G2",
    "title": "Chatbot: urgent Sinhala message → emergency alert",
    "status": "PASS",
-   "ms": 249
+   "ms": 258
   },
   {
    "id": "G3",
    "title": "Chatbot: normal question → Gemini answer",
    "status": "FAIL",
-   "ms": 60488,
+   "ms": 60375,
    "detail": "timeout waiting for: 'Answers by Dodoo AI (Gemini)' note"
   },
   {
    "id": "G4",
    "title": "Chatbot photos: valid PNG accepted, text file and 4 files rejected",
    "status": "PASS",
-   "ms": 793
+   "ms": 729
   },
   {
    "id": "H1",
    "title": "First visit shows a small 'Make Dodoo yours' card (not a popup)",
    "status": "PASS",
-   "ms": 4069
+   "ms": 4053
   },
   {
    "id": "H2",
    "title": "Personalise → choose pets/city → 'For you' shows picture cards",
    "status": "PASS",
-   "ms": 1732
+   "ms": 1744
   },
   {
    "id": "H3",
    "title": "'Change my interests' reopens the questions; 'No thanks' hides the card",
    "status": "PASS",
-   "ms": 3951
+   "ms": 3962
   },
   {
    "id": "H4",
    "title": "Interests 'Birds' and 'Small animals' show those pets with details, and matching shop items",
    "status": "PASS",
-   "ms": 6928
+   "ms": 6824
   },
   {
    "id": "I1",
    "title": "Heart button toggles and is remembered after reload",
    "status": "PASS",
-   "ms": 3737
+   "ms": 3719
   },
   {
    "id": "I2",
    "title": "'Ask about' while signed out asks you to sign in",
    "status": "PASS",
-   "ms": 281
+   "ms": 277
   },
   {
    "id": "J1",
    "title": "Newsletter: invalid email is blocked by the form",
    "status": "PASS",
-   "ms": 1377
+   "ms": 1373
   },
   {
    "id": "J2",
    "title": "Newsletter: sign up → email with confirm link → confirmed",
    "status": "PASS",
-   "ms": 3997
+   "ms": 3949
   },
   {
    "id": "J3",
    "title": "Newsletter: unsubscribe link in the email works",
    "status": "PASS",
-   "ms": 2378
+   "ms": 2370
   },
   {
    "id": "K1",
    "title": "Each article page opens, shows its cover image and loads all images",
    "status": "PASS",
-   "ms": 10365
+   "ms": 10355
   },
   {
    "id": "K2",
    "title": "Privacy and Terms pages, robots.txt, sitemap.xml, icons",
    "status": "PASS",
-   "ms": 2168
+   "ms": 2226
   },
   {
    "id": "L1",
    "title": "Mobile (390px): no sideways scroll, menu opens and closes",
    "status": "PASS",
-   "ms": 2586
+   "ms": 2484
   },
   {
    "id": "M1",
    "title": "Sign up three people by email verification (owner, adopter, admin)",
    "status": "PASS",
-   "ms": 13683
+   "ms": 13631
   },
   {
    "id": "M2",
    "title": "Sign in shows name; account dialog; sign out",
    "status": "PASS",
-   "ms": 2404
+   "ms": 2386
   },
   {
    "id": "N1",
    "title": "Add a pet from the form; it appears under 'Your favorite hello'",
    "status": "PASS",
-   "ms": 287
+   "ms": 262
   },
   {
    "id": "N2",
    "title": "Pet form: birth date drop-downs (no future years, future dates refused inline)",
    "status": "PASS",
-   "ms": 630
+   "ms": 588
   },
   {
    "id": "N3",
    "title": "Pet profile: save vaccination, allergy and notes; reminders add / done / delete",
    "status": "PASS",
-   "ms": 1495
+   "ms": 1521
   },
   {
    "id": "N4",
    "title": "Pet profile: PDF download link returns a real PDF",
    "status": "PASS",
-   "ms": 91
+   "ms": 74
   },
   {
    "id": "N5",
    "title": "Rehome a pet: separate form, inline validation, photo, submit for review (private pet untouched)",
    "status": "PASS",
-   "ms": 811
+   "ms": 736
   },
   {
    "id": "N6",
    "title": "Normal user cannot see the Admin button",
    "status": "PASS",
-   "ms": 2620
+   "ms": 2613
   },
   {
    "id": "O1",
    "title": "Admin: signing in opens the dashboard → Adoption → approve the listing → it appears in Adoption",
    "status": "PASS",
-   "ms": 6511
+   "ms": 6514
   },
   {
    "id": "O2",
-   "title": "Admin: add a care center (open 24 hours) → found by city search",
+   "title": "Admin: add a care center (open 24 hours) in /admin/care-centers → found by city search",
    "status": "PASS",
-   "ms": 5024
+   "ms": 4523
   },
   {
    "id": "O3",
-   "title": "Admin: write and publish an article with a cover image",
+   "title": "Admin: write and publish an article with a cover image in /admin/articles",
    "status": "PASS",
-   "ms": 5430
+   "ms": 4745
   },
   {
    "id": "CT2",
    "title": "Admin panel lists the visitor message and 'Mark as done' removes it",
    "status": "PASS",
-   "ms": 3380
+   "ms": 2584
   },
   {
    "id": "O5",
-   "title": "Admin: add a shop product → it is in the product list (LKR price)",
+   "title": "Admin: add a shop product in /admin/products → it is in the product list (LKR price)",
    "status": "PASS",
-   "ms": 4866
+   "ms": 2657
   },
   {
    "id": "P1",
    "title": "Adopter sends an inquiry from the Ask-about form",
    "status": "PASS",
-   "ms": 6256
+   "ms": 5970
   },
   {
    "id": "P2",
    "title": "Owner receives an email + notification and sees the inquiry",
    "status": "PASS",
-   "ms": 2800
+   "ms": 2796
   },
   {
    "id": "P3",
    "title": "Owner confirms adoption (2 taps) → pet moves to the adopter",
    "status": "PASS",
-   "ms": 5238
+   "ms": 5207
   },
   {
    "id": "Q1",
    "title": "Checkout: signed-in form → order created → handed to PayHere",
    "status": "PASS",
-   "ms": 5683
+   "ms": 5667
   },
   {
    "id": "Q2",
    "title": "My orders lists the pending order; sign out works",
    "status": "PASS",
-   "ms": 2276
+   "ms": 2278
   }
  ],
  "sweepRows": [],
@@ -414,6 +413,16 @@
    "step": "D2 Sign-up: password shorter than 8 characters is blocked by the form",
    "kind": "log.error",
    "text": "Failed to load resource: the server responded with a status of 400 (BAD_REQUEST) http://localhost:3100/api/auth/sign-up/email"
+  },
+  {
+   "step": "D3 'Forgot your password' → reset email → reset page → new password works",
+   "kind": "http401",
+   "text": "/api/notifications"
+  },
+  {
+   "step": "D3 'Forgot your password' → reset email → reset page → new password works",
+   "kind": "log.error",
+   "text": "Failed to load resource: the server responded with a status of 401 (Unauthorized) http://localhost:3100/api/notifications"
   },
   {
    "step": "D4 Signing in with an unverified account explains it and sends a new verification email",

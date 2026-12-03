@@ -24,3 +24,14 @@ export async function currentStaff() {
 export async function staffDenied() {
   return (await currentUser()) ? jsonError("Staff access only.", 403) : jsonError("Sign in as staff.", 401);
 }
+
+/** Money and store operations (orders, products, delivery, care centers, holidays, income) are ADMIN only. A MODERATOR handles content: adoption listings, messages, articles. */
+export async function currentAdmin() {
+  const user = await currentUser();
+  return user && (user as { role?: string }).role === "ADMIN" ? user : null;
+}
+
+/** 401 when nobody is signed in, 403 when a signed-in user is not an ADMIN. */
+export async function adminDenied() {
+  return (await currentUser()) ? jsonError("Admin access only.", 403) : jsonError("Sign in as admin.", 401);
+}

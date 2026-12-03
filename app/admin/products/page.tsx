@@ -1,12 +1,12 @@
 import { prisma } from "@/lib/prisma";
-import { requireStaff } from "@/lib/admin-guard";
+import { requireAdmin } from "@/lib/admin-guard";
 import { mediaUrl } from "@/lib/media-url";
 import { ProductsManager, type AdminProduct } from "./products-manager";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminProducts({ searchParams }: { searchParams: Promise<{ [key: string]: string | string[] | undefined }> }) {
-  await requireStaff();
+  await requireAdmin();
   const sp = await searchParams;
   const focus = Array.isArray(sp.focus) ? sp.focus[0] : sp.focus;
   const rows = await prisma.product.findMany({

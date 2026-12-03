@@ -24,8 +24,8 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
       <a className="adm-skip" href="#adm-main">Skip to content</a>
       <aside className="adm-side">
         <Link className="adm-brand" href="/">Dodoo<small>ADMIN</small></Link>
-        <AdminNav />
-        <div className="adm-user">{staff.name}</div>
+        <AdminNav isAdmin={(staff as { role?: string }).role === "ADMIN"} />
+        <div className="adm-user">{staff.name}<br />{(staff as { role?: string }).role === "ADMIN" ? "Admin" : "Moderator"}</div>
       </aside>
       <main className="adm-main" id="adm-main">{children}</main>
     </div>

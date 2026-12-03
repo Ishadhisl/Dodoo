@@ -61,8 +61,8 @@ try {
     await page.send("Page.navigate", { url: SITE }); await sleep(2500);
     const status = (await page.send("Runtime.evaluate", { expression: `fetch("/api/auth/sign-in/email",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:${JSON.stringify(process.env.A11Y_ADMIN_EMAIL)},password:${JSON.stringify(process.env.A11Y_ADMIN_PASSWORD)}})}).then(r=>r.status)`, awaitPromise: true, returnByValue: true })).result.value;
     console.log("admin sign-in status:", status);
-    for (const [label, path] of [["Admin overview", "/admin"], ["Admin orders", "/admin/orders"], ["Admin products", "/admin/products"], ["Admin adoption", "/admin/adoption"], ["Admin messages", "/admin/messages"], ["Admin delivery", "/admin/delivery"]]) all[label] = await run(label, 1280, 900, false, SITE + path);
-    for (const [label, path] of [["Admin overview mobile", "/admin"], ["Admin orders mobile", "/admin/orders"], ["Admin products mobile", "/admin/products"]]) all[label] = await run(label, 390, 800, true, SITE + path);
+    for (const [label, path] of [["Admin overview", "/admin"], ["Admin orders", "/admin/orders"], ["Admin products", "/admin/products"], ["Admin adoption", "/admin/adoption"], ["Admin messages", "/admin/messages"], ["Admin delivery", "/admin/delivery"], ["Admin care centers", "/admin/care-centers"], ["Admin holidays", "/admin/holidays"], ["Admin articles", "/admin/articles"]]) all[label] = await run(label, 1280, 900, false, SITE + path);
+    for (const [label, path] of [["Admin overview mobile", "/admin"], ["Admin orders mobile", "/admin/orders"], ["Admin products mobile", "/admin/products"], ["Admin care centers mobile", "/admin/care-centers"]]) all[label] = await run(label, 390, 800, true, SITE + path);
   }
   writeFileSync(`${OUT}/a11y.json`, JSON.stringify(all, null, 1));
 } finally { chrome.kill(); process.exit(0); }

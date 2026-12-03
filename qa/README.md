@@ -41,3 +41,9 @@ Notes: `regression.mjs` and the `flows` mode are not repeatable on the same data
 | `make-qa-admin.mjs` + `a11y-audit.mjs` | the accessibility audit now also covers 9 admin pages (set A11Y_ADMIN_EMAIL / A11Y_ADMIN_PASSWORD) | `A11Y_ADMIN_EMAIL=$(node qa/make-qa-admin.mjs) A11Y_ADMIN_PASSWORD='Passw0rd!QA' node --experimental-websocket qa/a11y-audit.mjs <dir>` |
 
 Run `regression.mjs`, the UI `flows` mode and the PA/PB mode each on a freshly created `dodoo_qa` (they leave data behind that the next run trips over: care centers, pet names, messages).
+
+## Added 2026-12-03: all admin tools live in /admin
+
+Care centers, Holidays and Articles are now pages in `/admin` and the old admin pop-up was removed from `public/app.js`. `ui-test.mjs` tests O2 (care center), O3 (article with cover), O5 (product) and CT2 (messages) now drive those pages. QA builds can use `NEXT_DIST_DIR=.next-qa` so they never overwrite the folder of a running `npm run dev:https`. The `a11y-audit.mjs` list includes the three new pages.
+
+`admin-dashboard.mjs` ACC-05 and ACC-09..ACC-12 now cover roles: a MODERATOR is redirected away from money / store pages, gets 403 from their APIs, and keeps listings, messages and articles; an ADMIN keeps everything.

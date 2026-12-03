@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, staffDenied } from "@/lib/http";
+import { currentAdmin, adminDenied } from "@/lib/http";
 import { colomboNow, parseIsoDate } from "@/lib/hours";
 
 export const runtime = "nodejs";
@@ -14,7 +14,7 @@ const input = z.object({
 
 /** Staff: holiday list. Dates are typed in by the admin from the official government calendar, never guessed. Warns when no Poya day is listed for this or next year. */
 export async function GET() {
-  if (!(await currentStaff())) return staffDenied();
+  if (!(await currentAdmin())) return adminDenied();
   const year = Number(colomboNow(new Date()).isoDate.slice(0, 4));
   const rows = await prisma.holiday.findMany({ where: { date: { gte: new Date(`${year}-01-01T00:00:00Z`) } }, orderBy: { date: "asc" }, take: 500 });
   const data = rows.map((h) => ({ id: h.id, date: h.date.toISOString().slice(0, 10), name: h.name, kind: h.kind }));
@@ -25,8 +25,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the holiday." }, { status: 400 });
   const date = parseIsoDate(parsed.data.date)!;

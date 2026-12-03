@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { currentStaff, staffDenied } from "@/lib/http";
+import { currentAdmin, adminDenied } from "@/lib/http";
 import { cleanHours, providerFields } from "@/lib/provider-input";
 
 export const runtime = "nodejs";
@@ -10,7 +10,7 @@ const input = z.object(providerFields);
 
 /** Staff: every care center (active or not) with its closures, for the edit list. */
 export async function GET() {
-  if (!(await currentStaff())) return staffDenied();
+  if (!(await currentAdmin())) return adminDenied();
   const rows = await prisma.provider.findMany({ orderBy: { name: "asc" }, take: 300, include: { closures: { orderBy: { startDate: "desc" }, take: 20 } } });
   const data = rows.map((p) => ({
     ...p,
@@ -23,8 +23,8 @@ export async function GET() {
 
 /** Staff: add a verified care center (shown to the public straight away). */
 export async function POST(request: Request) {
-  const staff = await currentStaff();
-  if (!staff) return staffDenied();
+  const staff = await currentAdmin();
+  if (!staff) return adminDenied();
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Check the care center details.", issues: parsed.error.flatten() }, { status: 400 });
   const { hours, ...rest } = parsed.data;

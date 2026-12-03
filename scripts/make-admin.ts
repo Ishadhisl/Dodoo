@@ -1,7 +1,7 @@
 /**
  * Change a user's role.
  *   npm run make-admin -- someone@example.com             -> ADMIN   (full access to the admin panel)
- *   npm run make-admin -- someone@example.com MODERATOR   -> MODERATOR (same admin panel)
+ *   npm run make-admin -- someone@example.com MODERATOR   -> MODERATOR (content only: Adoption, Articles, Messages; no orders, money or store settings)
  *   npm run make-admin -- someone@example.com OWNER       -> back to a normal user
  * The person must have signed up first. They sign in normally; the admin panel opens by itself.
  */
