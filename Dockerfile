@@ -7,6 +7,12 @@ RUN npm ci
 
 FROM base AS builder
 ENV NEXT_TELEMETRY_DISABLED=1
+# next.config.ts reads these two while building: APP_URL (https turns on upgrade-insecure-requests) and MEDIA_PUBLIC_BASE_URL (the photo bucket
+# address allowed in the Content-Security-Policy img-src). Pass them as build args: docker build --build-arg APP_URL=... --build-arg MEDIA_PUBLIC_BASE_URL=...
+# (Render passes a service's environment variables as build args automatically). They are public addresses, not secrets.
+ARG APP_URL=""
+ARG MEDIA_PUBLIC_BASE_URL=""
+ENV APP_URL=$APP_URL MEDIA_PUBLIC_BASE_URL=$MEDIA_PUBLIC_BASE_URL
 # prisma generate does not connect to the database; this placeholder only satisfies prisma.config.ts.
 # The real DATABASE_URL is supplied at runtime (docker run -e / compose env).
 ENV DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder"

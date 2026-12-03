@@ -5,3 +5,12 @@ node_modules
 .env.*
 !.env.example
 npm-debug.log*
+.next-qa
+data
+certs
+backups
+qa
+docs
+.github
+*.pem
+.claude

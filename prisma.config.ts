@@ -9,5 +9,7 @@ const BUILD_PLACEHOLDER_URL = "postgresql://placeholder:placeholder@localhost:54
 export default defineConfig({
   schema: "prisma/schema.prisma",
   migrations: { path: "prisma/migrations", seed: "tsx prisma/seed.ts" },
-  datasource: { url: process.env.DATABASE_URL || BUILD_PLACEHOLDER_URL }
+  // DIRECT_URL (optional) is the non-pooled connection string. Prisma CLI commands (migrate deploy, studio) use it when set; the running app
+  // always uses DATABASE_URL, which may be a pooled address (e.g. Neon's "-pooler" host).
+  datasource: { url: process.env.DIRECT_URL || process.env.DATABASE_URL || BUILD_PLACEHOLDER_URL }
 });

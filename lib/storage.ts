@@ -11,14 +11,22 @@ import { ImageError, MAX_UPLOAD_BYTES, processImage } from "@/lib/image-pipeline
 const driver = () => (process.env.STORAGE_DRIVER === "s3" ? "s3" : "local");
 const localDir = () => path.resolve(/* turbopackIgnore: true */ process.env.LOCAL_UPLOAD_DIR ?? "./data/uploads");
 
-async function s3Put(key: string, data: Buffer) {
-  const name = "@aws-sdk/client-s3"; // optional dependency: `npm i @aws-sdk/client-s3` when you switch to s3
-  const mod = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ name).catch(() => null);
-  if (!mod) throw new Error("STORAGE_DRIVER=s3 needs the package @aws-sdk/client-s3 (npm i @aws-sdk/client-s3).");
+/**
+ * One S3 client for put and delete. The SDK is imported by its plain name on purpose: the bundler and the Docker "standalone" file tracing
+ * only include a package they can see, so a variable name here would leave it out of the production image.
+ * Works with AWS S3, Cloudflare R2 (S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com, region "auto") and other S3-compatible stores.
+ */
+async function s3() {
   const { S3_BUCKET, S3_REGION, S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_FORCE_PATH_STYLE } = process.env;
   if (!S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) throw new Error("S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must be set.");
-  const client = new mod.S3Client({ region: S3_REGION || "auto", endpoint: S3_ENDPOINT || undefined, forcePathStyle: S3_FORCE_PATH_STYLE === "true", credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } });
-  await client.send(new mod.PutObjectCommand({ Bucket: S3_BUCKET, Key: key, Body: data, ContentType: "image/webp", CacheControl: "public, max-age=31536000, immutable" }));
+  const sdk = await import("@aws-sdk/client-s3");
+  const client = new sdk.S3Client({ region: S3_REGION || "auto", endpoint: S3_ENDPOINT || undefined, forcePathStyle: S3_FORCE_PATH_STYLE === "true", credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } });
+  return { sdk, client, bucket: S3_BUCKET };
+}
+
+async function s3Put(key: string, data: Buffer) {
+  const { sdk, client, bucket } = await s3();
+  await client.send(new sdk.PutObjectCommand({ Bucket: bucket, Key: key, Body: data, ContentType: "image/webp", CacheControl: "public, max-age=31536000, immutable" }));
 }
 
 /** Stores an already-processed image and returns its key ("media/<uuid>.webp"). */
@@ -52,12 +60,8 @@ export async function deleteMedia(key: string): Promise<void> {
   if (!MEDIA_KEY.test(key)) return;
   try {
     if (driver() === "s3") {
-      const name = "@aws-sdk/client-s3";
-      const mod = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ name).catch(() => null);
-      const { S3_BUCKET, S3_REGION, S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, S3_FORCE_PATH_STYLE } = process.env;
-      if (!mod || !S3_BUCKET || !S3_ACCESS_KEY_ID || !S3_SECRET_ACCESS_KEY) return;
-      const client = new mod.S3Client({ region: S3_REGION || "auto", endpoint: S3_ENDPOINT || undefined, forcePathStyle: S3_FORCE_PATH_STYLE === "true", credentials: { accessKeyId: S3_ACCESS_KEY_ID, secretAccessKey: S3_SECRET_ACCESS_KEY } });
-      await client.send(new mod.DeleteObjectCommand({ Bucket: S3_BUCKET, Key: key }));
+      const { sdk, client, bucket } = await s3();
+      await client.send(new sdk.DeleteObjectCommand({ Bucket: bucket, Key: key }));
     } else {
       await unlink(path.join(/* turbopackIgnore: true */ localDir(), path.basename(key)));
     }

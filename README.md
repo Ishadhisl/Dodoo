@@ -74,6 +74,9 @@ For local development, the Docker Compose Mailpit server accepts SMTP on `127.0.
 
 ## Deployment outline
 
+Free-hosting walkthrough (Render + Neon + Cloudflare R2 + Resend, env table, cron, PayHere sandbox vs live, limits): **[docs/DEPLOY-FREE.md](docs/DEPLOY-FREE.md)**.
+
+
 1. Push this repository to GitHub and connect it to Vercel (or build the included Docker image for another Node host).
 2. Provision managed PostgreSQL with TLS and backups. Set `DATABASE_URL` in the host's secret environment settings. For Vercel, add the provider's connection pooling settings if required.
 3. Configure `BETTER_AUTH_SECRET` with a cryptographically random secret, `BETTER_AUTH_URL` and `APP_URL` to the HTTPS production origin, plus the production email variables. Do not commit `.env` or credentials.

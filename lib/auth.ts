@@ -14,7 +14,8 @@ const MAX_NAME_LENGTH = 80;
 const list = (value?: string) => value?.split(",").map((v) => v.trim()).filter(Boolean);
 const ipAddressHeaders = list(process.env.TRUSTED_IP_HEADER) ?? ["x-forwarded-for"];
 const trustedProxies = list(process.env.TRUSTED_PROXIES);
-if (!secret && process.env.NODE_ENV === "production") {
+// Skipped during `next build` only (a Docker build has no secrets); the running server still refuses to start without it.
+if (!secret && process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build") {
   throw new Error("BETTER_AUTH_SECRET must be configured in production.");
 }
 // HTTPS in production: browsers label http pages "Not secure", cookies must be Secure, and PayHere needs a public https notify_url.

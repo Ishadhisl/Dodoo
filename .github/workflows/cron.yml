@@ -1,0 +1,19 @@
+# OPTIONAL scheduler for Dodoo's cron endpoints. Use this OR cron-job.org, not both. See docs/DEPLOY-FREE.md section 7.
+# Needs two repository secrets: APP_URL (https://your-site, no trailing slash) and CRON_SECRET (the same value as the app's CRON_SECRET).
+# GitHub may delay scheduled runs, and scheduled workflows count toward the free minutes of a private repository (not verified here).
+name: dodoo-cron
+on:
+  schedule:
+    - cron: "17 * * * *"   # hourly, at minute 17 (UTC)
+  workflow_dispatch: {}
+permissions: {}
+jobs:
+  reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/cron/reminders
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl --fail --silent --show-error --max-time 120 --retry 2 --retry-delay 20             -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/reminders"
