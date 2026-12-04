@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { TRIAGE_REPLIES, triage } from "@/lib/triage";
 import { clientIp, takeRateLimit } from "@/lib/rate-limit";
-import { askGemini, geminiConfigured, type ImagePart } from "@/lib/gemini";
+import { aiConfigured, askAssistant } from "@/lib/ai";
+import type { ImagePart } from "@/lib/assistant-shared";
 
 export const runtime = "nodejs";
 
@@ -49,16 +50,15 @@ export async function POST(request: Request) {
     imageParts.push({ mimeType: img.mimeType, data: img.data });
   }
 
-  if (!geminiConfigured()) {
+  if (!aiConfigured()) {
     return NextResponse.json({ data: { level, reply: imageParts.length ? `${ruleReply}\n\n(Photo review is not switched on yet.)` : ruleReply, source: "rules" } });
   }
   try {
-    const answer = await askGemini(message, history, imageParts);
-    const reply = level === "vet-soon" ? `${answer}\n\n${sinhala ? "කරුණාකර ඉක්මනින් ඔබේ පශු වෛද්‍යවරයා හමුවන්න." : "Because of what you described, please also check in with your vet soon."}` : answer;
-    return NextResponse.json({ data: { level, reply, source: "gemini" } });
-  } catch (error) {
-    // Logged so the host's log page shows why the AI was skipped (bad key, quota, retired model name). Never logs the key or the message.
-    console.error("[assistant] Gemini unavailable, using built-in guidance:", error instanceof Error ? error.message : "unknown error");
+    const { text, source } = await askAssistant(message, history, imageParts);
+    const vetNote = level === "vet-soon" ? `\n\n${sinhala ? "කරුණාකර ඉක්මනින් ඔබේ පශු වෛද්‍යවරයා හමුවන්න." : "Because of what you described, please also check in with your vet soon."}` : "";
+    return NextResponse.json({ data: { level, reply: `${text}${vetNote}`, source } });
+  } catch {
+    // askAssistant already logged why each provider was skipped.
     return NextResponse.json({ data: { level, reply: ruleReply, source: "rules" } });
   }
 }

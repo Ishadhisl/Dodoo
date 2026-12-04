@@ -101,7 +101,7 @@ For a future mobile app, keep business rules in the server APIs, add a documente
 | Post a pet for adoption, transfer on adoption | Open a pet in **My pets → Find a new home**; owner confirms the adopter in **My listings & inquiries** and the profile moves to the adopter |
 | Vaccinations, allergies, reminders | Open a pet in **My pets**. Schedule `GET /api/cron/reminders` hourly with `Authorization: Bearer $CRON_SECRET` to email due reminders |
 | Health record PDF | **My pets → Download health record** (`/api/pets/:id/export`). Sinhala text prints as `?` until a Sinhala font is embedded |
-| Health assistant on Gemini, with photos | Set `GEMINI_API_KEY` (optional `GEMINI_MODEL`). Red-flag rules always run first; urgent messages never go to the AI. Photos are not stored |
+| Health assistant (Groq, then Gemini), with photos | Set `GROQ_API_KEY` (optional `GROQ_MODEL`) and/or `GEMINI_API_KEY` (optional `GEMINI_MODEL`). Groq is tried first; if neither answers the built-in rules reply. Red-flag rules always run first; urgent messages never go to the AI. Photos are not stored |
 | Personalised home feed | First-time visitors answer 3 questions (stored in the browser); signed-in users get a feed from their pets (`/api/feed`) |
 | PayHere checkout | Set `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET`, `PAYHERE_SANDBOX=true`. `APP_URL/api/payments/payhere/notify` must be reachable from the internet; orders become PAID only via that notification |
 

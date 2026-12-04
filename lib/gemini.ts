@@ -2,17 +2,9 @@
  * Minimal Gemini client (REST, no SDK). Configure GEMINI_API_KEY (server-side only) and optionally GEMINI_MODEL.
  * Photos are sent to Gemini for this one answer and are not stored by Dodoo.
  */
-export type ChatTurn = { role: "user" | "assistant"; text: string };
-export type ImagePart = { mimeType: string; data: string }; // base64
+import { SYSTEM_PROMPT, type ChatTurn, type ImagePart } from "@/lib/assistant-shared";
 
-const SYSTEM_PROMPT = `You are Dodoo's pet health guide for pet owners in Sri Lanka.
-Rules:
-- You are not a veterinarian and you never diagnose. Give general, practical information and say when to see a vet.
-- If anything could be an emergency (breathing trouble, collapse, seizures, heavy bleeding, possible poisoning, swollen belly, can't stand or urinate, trauma, snake bite, heat stroke), tell them to contact an emergency vet now, first.
-- Never give medicine doses or recommend human medicines.
-- Reply in the user's language (English or Sinhala). Keep it short: at most 6 sentences or a short list.
-- If photos are attached, describe only what is visible and say a photo cannot replace an examination.
-- Politely decline questions that are not about pet care.`;
+export type { ChatTurn, ImagePart };
 
 export function geminiConfigured() {
   return !!process.env.GEMINI_API_KEY;

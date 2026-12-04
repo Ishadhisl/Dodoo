@@ -129,7 +129,8 @@ Never put values in git. Public (not secret): `APP_URL`, `BETTER_AUTH_URL`, `MED
 | `RESEND_API_KEY`, `EMAIL_FROM` | for email | section 4 |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASSWORD` | no | SMTP alternative (not on Render Free) |
 | `SUPPORT_EMAIL` | no | where contact-form messages are sent |
-| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | AI assistant; feature stays off without a key |
+| `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_VISION_MODEL` | no | AI assistant (tried first). Free plan, no card. Default model `qwen/qwen3.8-27b` also reads photos; `GROQ_VISION_MODEL` only if you pick a text-only model |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | no | AI assistant fallback. **Google refuses some hosting IPs** ("User location is not supported", seen from Render Singapore), so prefer Groq on a free host. Without any key the built-in rule replies are used |
 | `WHATSAPP_COMMUNITY_URL` | no | `https://chat.whatsapp.com/...` button on the home page |
 | `TRUSTED_IP_HEADER`, `TRUSTED_PROXIES` | no | how the visitor IP is read (rate limiting), see section 5 |
 

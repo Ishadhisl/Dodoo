@@ -911,7 +911,7 @@
         healthHistory.push({ role: 'user', text: msg }, { role: 'assistant', text: data.reply });
         addHealthMessage(data.reply, 'assistant', data.level === 'urgent');
         const mode = $('#ai-mode');
-        if (mode) mode.textContent = data.source === 'gemini' ? 'Answers by Dodoo AI (Gemini).' : data.level === 'urgent' ? '' : 'AI is not connected yet — showing built-in safety guidance only.';
+        if (mode) mode.textContent = data.source === 'groq' || data.source === 'gemini' ? 'Answers by Dodoo AI.' : data.level === 'urgent' ? '' : 'AI is not connected yet — showing built-in safety guidance only.';
       } catch (error) {
         thinking.remove();
         // If the check is unavailable, fail safe.

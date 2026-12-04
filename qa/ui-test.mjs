@@ -407,7 +407,7 @@ async function flows() {
   await T("G3", "Chatbot: normal question → Gemini answer", async () => {
     await closeModal(); await clickSel('[data-action="health"]'); await waitModal("ask dodoo");
     await fill("#health-message", "What vaccines does a puppy need?"); await submit("#health-form");
-    await waitFor("/Gemini/i.test(document.querySelector('#ai-mode')?.innerText||'')", 60000, "'Answers by Dodoo AI (Gemini)' note");
+    await waitFor("/Answers by Dodoo AI/i.test(document.querySelector('#ai-mode')?.innerText||'')", 60000, "'Answers by Dodoo AI' note");
     ok((await js("document.querySelectorAll('.assistant-bubble').length")) >= 2, "no answer bubble");
   });
   await T("G4", "Chatbot photos: valid PNG accepted, text file and 4 files rejected", async () => {
