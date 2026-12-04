@@ -34,7 +34,11 @@ export async function askGemini(message: string, history: ChatTurn[], images: Im
     }),
     signal: AbortSignal.timeout(25_000)
   });
-  if (!response.ok) throw new Error(`Gemini request failed (${response.status}).`);
+  if (!response.ok) {
+    // Google's own error text (never contains the key) so the host's log shows the real reason, e.g. bad key, quota or unsupported location.
+    const detail = await response.json().then((j: { error?: { message?: string } }) => j.error?.message ?? "", () => "");
+    throw new Error(`Gemini request failed (${response.status}). ${detail.slice(0, 200)}`.trim());
+  }
   const json = (await response.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   const text = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim();
   if (!text) throw new Error("Gemini returned no answer.");
