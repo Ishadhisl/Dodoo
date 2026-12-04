@@ -19,7 +19,7 @@ export function geminiConfigured() {
 }
 
 export async function askGemini(message: string, history: ChatTurn[], images: ImagePart[]): Promise<string> {
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash";
   const contents = [
     ...history.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.text }] })),
     { role: "user", parts: [{ text: message }, ...images.map((img) => ({ inline_data: { mime_type: img.mimeType, data: img.data } }))] }
