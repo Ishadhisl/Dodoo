@@ -56,7 +56,9 @@ export async function POST(request: Request) {
     const answer = await askGemini(message, history, imageParts);
     const reply = level === "vet-soon" ? `${answer}\n\n${sinhala ? "කරුණාකර ඉක්මනින් ඔබේ පශු වෛද්‍යවරයා හමුවන්න." : "Because of what you described, please also check in with your vet soon."}` : answer;
     return NextResponse.json({ data: { level, reply, source: "gemini" } });
-  } catch {
+  } catch (error) {
+    // Logged so the host's log page shows why the AI was skipped (bad key, quota, retired model name). Never logs the key or the message.
+    console.error("[assistant] Gemini unavailable, using built-in guidance:", error instanceof Error ? error.message : "unknown error");
     return NextResponse.json({ data: { level, reply: ruleReply, source: "rules" } });
   }
 }
