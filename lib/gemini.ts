@@ -30,7 +30,7 @@ export async function askGemini(message: string, history: ChatTurn[], images: Im
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
       contents,
-      generationConfig: { temperature: 0.4, maxOutputTokens: 700 }
+      generationConfig: { temperature: 0.4, maxOutputTokens: 2048 }
     }),
     signal: AbortSignal.timeout(25_000)
   });
