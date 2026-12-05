@@ -57,7 +57,7 @@ Other S3-compatible stores (Backblaze B2, Supabase Storage S3, AWS S3) use the s
 
 1. Create an API key → `RESEND_API_KEY`; set `EMAIL_FROM` (e.g. `Dodoo <orders@yourdomain>`).
 2. Without a verified domain Resend only lets you send test mail from its own sandbox address, and only to your own email **(NOT VERIFIED – check Resend docs)**. Real customer emails (order paid, shipped, password reset, reminders) need a domain you own and verify. A free `*.onrender.com` address cannot be verified for email.
-3. Do not rely on `MAIL_HOST` (SMTP) on Render Free: outbound SMTP ports are blocked there.
+3. Do not rely on `MAIL_HOST` (SMTP) on Render Free: outbound SMTP ports are blocked there. **Tested 2026-12-05 with Gmail SMTP (465):** sign-up waited about 2 minutes for the connection and no mail arrived. The app now gives up after 10 seconds and logs `[email] SMTP send failed`. Use Resend (HTTPS) with a domain you own.
 
 ## 5. App (Render)
 

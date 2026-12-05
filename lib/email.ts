@@ -21,12 +21,19 @@ export async function sendEmail(to: string, subject: string, html: string) {
       host: process.env.MAIL_HOST,
       port: Number(process.env.MAIL_PORT ?? 1025),
       secure: process.env.MAIL_SECURE === "true",
+      // A host that blocks outgoing SMTP ports (Render free) would otherwise leave sign-up waiting about 2 minutes.
+      connectionTimeout: 10_000,
+      greetingTimeout: 10_000,
+      socketTimeout: 20_000,
       ...(process.env.MAIL_USER && process.env.MAIL_PASSWORD
         ? { auth: { user: process.env.MAIL_USER, pass: process.env.MAIL_PASSWORD.replace(/\s+/g, "") } }
         : {})
     });
     try {
       await transport.sendMail({ from, to, subject, html });
+    } catch (error) {
+      console.error(`[email] SMTP send failed (${(error as { code?: string }).code ?? "error"}). Check MAIL_HOST/MAIL_PORT, and that the host allows outgoing SMTP.`);
+      throw error;
     } finally {
       transport.close();
     }
