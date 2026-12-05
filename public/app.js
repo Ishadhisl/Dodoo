@@ -15,7 +15,7 @@
 
   // ---------- helpers ----------
   function escapeText(v = '') { const e = document.createElement('span'); e.textContent = String(v); return e.innerHTML; }
-  function showToast(msg) { const t = $('.toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3200); }
+  function showToast(msg, ms = 3200) { const t = $('.toast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms); }
   function formatPrice(minor, currency = 'LKR') {
     try { return new Intl.NumberFormat('en-LK', { style: 'currency', currency }).format(minor / 100); }
     catch { return `${currency} ${(minor / 100).toFixed(2)}`; }
@@ -1100,6 +1100,13 @@
   };
   const n = new URLSearchParams(location.search).get('newsletter');
   if (n && NEWSLETTER_MESSAGES[n]) { $('.newsletter-status').textContent = NEWSLETTER_MESSAGES[n]; $('.newsletter')?.scrollIntoView(); }
+
+  // An email link that no longer works comes back as /?error=TOKEN_EXPIRED (or INVALID_TOKEN): say what to do instead of showing nothing.
+  const linkError = new URLSearchParams(location.search).get('error');
+  if (linkError === 'TOKEN_EXPIRED' || linkError === 'INVALID_TOKEN') {
+    showToast('That email link has expired or was already used. Sign in and we’ll send you a new one.', 9000);
+    history.replaceState(null, '', location.pathname + location.hash);
+  }
 
   $('.menu-toggle').addEventListener('click', (e) => {
     const open = $('.main-nav').classList.toggle('open');

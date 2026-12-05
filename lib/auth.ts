@@ -60,6 +60,8 @@ export const auth = betterAuth({
     // Trying to sign in with an unverified account sends a new verification link
     // (signing up again with a registered email deliberately sends nothing, so nobody can probe which emails exist).
     sendOnSignIn: true,
+    // The link works for 24 hours (default is 1 hour): a mail that lands in the spam folder is often opened later.
+    expiresIn: 60 * 60 * 24,
     sendVerificationEmail: async ({ user, url }) => {
       await sendEmail(user.email, "Verify your Dodoo email", `<p>Welcome to Dodoo! Verify your email to finish creating your account.</p><p><a href="${url}">Verify email address</a></p>`);
     }
