@@ -18,6 +18,66 @@ Dodoo is an app-ready pet-care MVP: a responsive public website, secure account 
 
 These are stable release lines as of December 2026. Prisma 8 is still a release candidate, so this project intentionally stays on the supported Prisma 7 line.
 
+## Architecture
+
+GitHub renders the diagrams below. Solid lines are calls the app makes; the free-hosting setup is described in `docs/DEPLOY-FREE.md`.
+
+```mermaid
+flowchart LR
+  visitor["Visitor's browser<br/>(later: Expo mobile app)"]
+  admin["Staff<br/>/admin pages"]
+
+  subgraph host["Render (Docker web service) behind Cloudflare"]
+    app["Next.js 16 app<br/>pages: app/page.tsx + public/landing.html + public/app.js<br/>admin: app/admin/*<br/>REST API: app/api/*<br/>photos: /media/*"]
+    auth["Better Auth<br/>sessions, verified email,<br/>roles OWNER / MODERATOR / ADMIN"]
+    ai["Health assistant<br/>red-flag triage first,<br/>then AI, then built-in replies"]
+  end
+
+  db[("PostgreSQL<br/>Neon in production, Docker locally<br/>via Prisma 7")]
+  store[("Photo storage<br/>Supabase S3 in production,<br/>./data/uploads locally")]
+  groq["Groq<br/>(first choice)"]
+  gemini["Google Gemini<br/>(fallback)"]
+  payhere["PayHere<br/>card checkout"]
+  mail["Email<br/>Resend with your own domain,<br/>or Google Apps Script relay to Gmail,<br/>or SMTP (Mailpit / Gmail locally)"]
+  gh["GitHub<br/>code + hourly Actions cron"]
+
+  visitor --> app
+  admin --> app
+  app --- auth
+  app --- ai
+  app --> db
+  app --> store
+  ai --> groq
+  ai -.-> gemini
+  app --> payhere
+  payhere -- "signed notification<br/>/api/payments/payhere/notify" --> app
+  app --> mail
+  gh -- "push: auto deploy" --> host
+  gh -- "Bearer CRON_SECRET<br/>/api/cron/reminders, /api/cron/orders" --> app
+```
+
+How an order is paid (the server decides prices, stock and roles; the browser is never trusted):
+
+```mermaid
+sequenceDiagram
+  actor U as Customer (signed in)
+  participant A as Dodoo API
+  participant D as PostgreSQL
+  participant P as PayHere
+  participant M as Email
+
+  U->>A: POST /api/orders (product ids, quantities, address)
+  A->>A: validate (Zod), phone, district and stock, price comes from the database
+  A->>D: create order as PENDING
+  A-->>U: PayHere form fields + signature
+  U->>P: pays on the PayHere page
+  P->>A: POST /api/payments/payhere/notify (md5sig, merchant id, amount, currency)
+  A->>A: verify every field, a forged signature or wrong amount gives 400
+  A->>D: PENDING becomes PAID once, stock taken once
+  A->>M: order confirmed email
+  Note over A,D: staff then move PAID to PROCESSING to SHIPPED to DELIVERED in /admin/orders (customer is emailed)
+```
+
 ## Local setup on Windows
 
 Install Docker Desktop, Node.js 24.11 or newer, and Git. Start Docker Desktop before running Docker commands. The project files live in the Dodoo workspace folder.
