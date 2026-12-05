@@ -57,7 +57,17 @@ Other S3-compatible stores (Backblaze B2, Supabase Storage S3, AWS S3) use the s
 
 1. Create an API key → `RESEND_API_KEY`; set `EMAIL_FROM` (e.g. `Dodoo <orders@yourdomain>`).
 2. Without a verified domain Resend only lets you send test mail from its own sandbox address, and only to your own email **(NOT VERIFIED – check Resend docs)**. Real customer emails (order paid, shipped, password reset, reminders) need a domain you own and verify. A free `*.onrender.com` address cannot be verified for email.
-3. Do not rely on `MAIL_HOST` (SMTP) on Render Free: outbound SMTP ports are blocked there. **Tested 2026-12-05 with Gmail SMTP (465):** sign-up waited about 2 minutes for the connection and no mail arrived. The app now gives up after 10 seconds and logs `[email] SMTP send failed`. Use Resend (HTTPS) with a domain you own.
+3. Do not rely on `MAIL_HOST` (SMTP) on Render Free: outbound SMTP ports are blocked there. **Tested 2026-12-05 with Gmail SMTP (465):** sign-up waited about 2 minutes for the connection and no mail arrived. The app now gives up after 10 seconds and logs `[email] SMTP send failed`. Use Resend (HTTPS) with a domain you own, or the Gmail relay below.
+
+### 4b. No domain yet: Gmail relay through Google Apps Script (HTTPS)
+
+A small Google Apps Script web app sends the mail from **your own Gmail** (about 100 mails per day, they also show in your "Sent" folder). The app calls it over HTTPS, which Render Free allows. Mail from your Gmail address passes spam checks, so it normally reaches the inbox of other people too.
+
+1. Open `docs/mail-relay.gs`, follow the numbered steps in its first lines (new script, paste, set `SECRET`, press Run on `authorize`, deploy as **Web app**, Execute as **Me**, access **Anyone**), and copy the web app URL (ends with `/exec`).
+2. In Render set `MAIL_RELAY_URL` (that URL) and `MAIL_RELAY_SECRET` (the same string as `SECRET` in the script), keep `EMAIL_FROM` (for example `Dodoo <you@gmail.com>`; only the name "Dodoo" is used, Gmail always sends from your own address), and **remove** `RESEND_API_KEY` and the `MAIL_HOST`/`MAIL_PORT`/`MAIL_SECURE`/`MAIL_USER`/`MAIL_PASSWORD` variables (they do not work on Render Free).
+3. Order of use inside the app: Resend (if `RESEND_API_KEY` is set), then the relay, then SMTP.
+4. Check: create an account with a plus-address of your Gmail (`you+test1@gmail.com`); the verification mail should arrive within a few seconds. If not, the Render logs say why (`[email] The mail relay refused the message ...`): an HTML answer means the deployment is not "Anyone", `forbidden` means the two secrets differ.
+5. The relay is a stop-gap: the daily limit is small and a leaked secret would let someone send mail as you. Move to Resend with your own domain before real launch (`qa/mail-relay-test.ts` tests the app side, the script itself cannot be tested without your Google account).
 
 ## 5. App (Render)
 
@@ -130,6 +140,7 @@ Never put values in git. Public (not secret): `APP_URL`, `BETTER_AUTH_URL`, `MED
 | `LOCAL_UPLOAD_DIR` | no | only for `local` driver |
 | `PAYHERE_MERCHANT_ID`, `PAYHERE_MERCHANT_SECRET`, `PAYHERE_SANDBOX` | for payments | see section 7 |
 | `RESEND_API_KEY`, `EMAIL_FROM` | for email | section 4 |
+| `MAIL_RELAY_URL`, `MAIL_RELAY_SECRET` | no | Gmail relay through Google Apps Script (works on Render Free without a domain), section 4b |
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_SECURE`, `MAIL_USER`, `MAIL_PASSWORD` | no | SMTP alternative (not on Render Free) |
 | `SUPPORT_EMAIL` | no | where contact-form messages are sent |
 | `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_VISION_MODEL` | no | AI assistant (tried first). Free plan, no card. Default model `qwen/qwen3.8-27b` also reads photos; `GROQ_VISION_MODEL` only if you pick a text-only model |
