@@ -78,7 +78,10 @@ Other S3-compatible stores (Backblaze B2, Supabase Storage S3, AWS S3) use the s
 - `https://<app>/api/live` → `{"status":"ok"}`; `/api/health` → database ok.
 - Response headers of `/` contain `upgrade-insecure-requests` and your `MEDIA_PUBLIC_BASE_URL` origin in `img-src` (DevTools → Network → `/` → Headers).
 - Register, sign in, upload a product photo, see it in the shop.
-- **Client IP / rate limiting:** limits are stored in the database per IP. Behind Render's proxy the app uses the right-most `x-forwarded-for` entry. Whether that is the real visitor address on Render is **NOT VERIFIED**; if every visitor shares one IP, normal users get "too many requests". Check the `RateLimit` table keys after a few visits and, if wrong, set `TRUSTED_IP_HEADER` to a header your host overwrites.
+- **Client IP / rate limiting:** limits are stored in the database per IP. On Render the right-most `x-forwarded-for` entry is Render's own private proxy address (`10.x.x.x`, seen in the `RateLimit` keys), so with the default settings **every visitor shares one limit** (for example the AI assistant's 30 questions per hour for the whole site) and Better Auth logs "Rate limiting could not determine a client IP". Fix: sign in as admin, open `https://<app>/api/admin/client-ip`, look at which header holds **your own** public address, then set in Render:
+  - `TRUSTED_IP_HEADER=<that header>` (Render sits behind Cloudflare, so `cf-connecting-ip` is the usual one; it is overwritten by the proxy, so visitors cannot fake it), or
+  - `TRUSTED_PROXIES=10.0.0.0/8` if only `x-forwarded-for` carries it (the app then skips your own proxies from the right).
+  Open `/api/admin/client-ip` again: `resolved` must now be your own address. Both settings accept a comma separated list.
 
 ## 6. Scheduled jobs
 
@@ -132,7 +135,7 @@ Never put values in git. Public (not secret): `APP_URL`, `BETTER_AUTH_URL`, `MED
 | `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_VISION_MODEL` | no | AI assistant (tried first). Free plan, no card. Default model `qwen/qwen3.8-27b` also reads photos; `GROQ_VISION_MODEL` only if you pick a text-only model |
 | `GEMINI_API_KEY`, `GEMINI_MODEL` | no | AI assistant fallback. **Google refuses some hosting IPs** ("User location is not supported", seen from Render Singapore), so prefer Groq on a free host. Without any key the built-in rule replies are used |
 | `WHATSAPP_COMMUNITY_URL` | no | `https://chat.whatsapp.com/...` button on the home page |
-| `TRUSTED_IP_HEADER`, `TRUSTED_PROXIES` | no | how the visitor IP is read (rate limiting), see section 5 |
+| `TRUSTED_IP_HEADER`, `TRUSTED_PROXIES` | **yes on Render** | how the visitor IP is read (rate limiting); without them all visitors share one limit. Check with `/api/admin/client-ip`, see section 5 |
 
 Delivery fees are managed in **/admin → Delivery** (not an env var). `SHIPPING_FEE_MINOR` is no longer used.
 

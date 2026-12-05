@@ -1,18 +1,7 @@
 import { prisma } from "@/lib/prisma";
 
-/**
- * Client IP as seen by the app. Only trust a header that your host/proxy overwrites
- * (configure TRUSTED_IP_HEADER, e.g. "cf-connecting-ip" or "x-real-ip").
- * For x-forwarded-for we take the right-most entry: it is the one added by the
- * closest proxy, so a client cannot choose it by sending a fake header.
- */
-export function clientIp(headers: Headers): string {
-  const headerName = (process.env.TRUSTED_IP_HEADER || "x-forwarded-for").toLowerCase();
-  const raw = headers.get(headerName);
-  if (!raw) return "unknown";
-  const parts = raw.split(",").map((part) => part.trim()).filter(Boolean);
-  return parts.at(-1) ?? "unknown";
-}
+// Visitor address for rate-limit keys (TRUSTED_IP_HEADER / TRUSTED_PROXIES): see lib/client-ip.ts.
+export { clientIp } from "@/lib/client-ip";
 
 /**
  * Fixed-window limiter stored in the same RateLimit table Better Auth uses

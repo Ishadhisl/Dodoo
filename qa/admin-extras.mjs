@@ -128,7 +128,7 @@ export async function run({ check, db, BASE, mailsTo, E, C, D, verifiedUser }) {
   await E.c.patch("/api/admin/delivery", { district: "Matara", active: true });
   // ---------------- Part A: every admin route is locked ----------------
   const anon = () => new E.c.constructor();
-  const routes = [["GET", "/api/admin/listings"], ["GET", "/api/admin/products"], ["GET", "/api/admin/orders"], ["GET", "/api/admin/providers"], ["GET", "/api/admin/holidays"], ["GET", "/api/admin/delivery"], ["GET", "/api/admin/messages"], ["GET", "/api/admin/articles"],
+  const routes = [["GET", "/api/admin/listings"], ["GET", "/api/admin/products"], ["GET", "/api/admin/orders"], ["GET", "/api/admin/providers"], ["GET", "/api/admin/holidays"], ["GET", "/api/admin/delivery"], ["GET", "/api/admin/messages"], ["GET", "/api/admin/articles"], ["GET", "/api/admin/client-ip"],
     ["POST", "/api/admin/products"], ["POST", "/api/admin/providers"], ["POST", "/api/admin/holidays"], ["POST", "/api/admin/closures"], ["POST", "/api/admin/articles"], ["POST", "/api/admin/messages"], ["PATCH", "/api/admin/delivery"],
     ["PATCH", "/api/admin/orders/x"], ["PATCH", "/api/admin/products/x"], ["DELETE", "/api/admin/products/x"], ["PATCH", "/api/admin/providers/x"], ["DELETE", "/api/admin/holidays/x"], ["DELETE", "/api/admin/closures/x"], ["POST", "/api/admin/listings/x"]];
   const bad = [];
@@ -139,6 +139,9 @@ export async function run({ check, db, BASE, mailsTo, E, C, D, verifiedUser }) {
   }
   for (const [p, c] of [["/api/admin/media", anon()], ["/api/admin/media", C.c]]) { const r = await c.req("POST", p, form(jpeg)); if (r.status !== (c === C.c ? 403 : 401)) bad.push(`POST ${p}: ${r.status}`); }
   check("PARTA", `all ${routes.length + 2} admin routes: 401 signed out, 403 as owner, not blocked for admin`, bad.length === 0, bad.join(" | "));
+  // The address the server reads for rate limits (no TRUSTED_* settings in QA: the right-most x-forwarded-for entry, which the client sets here).
+  const ipInfo = await E.c.get("/api/admin/client-ip");
+  check("PARTA", "admin can see how the server reads the visitor address", ipInfo.status === 200 && ipInfo.json.resolved === E.c.ip && ipInfo.json.headers["x-forwarded-for"] === E.c.ip, JSON.stringify(ipInfo.json));
 
   // ---------------- Part A: Sri Lankan mobile numbers ----------------
   await db.query(`UPDATE "Product" SET "stockQuantity"=50 WHERE id=$1`, [prod.id]);   // earlier lifecycle checks used the stock up

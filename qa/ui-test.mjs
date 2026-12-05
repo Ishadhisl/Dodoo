@@ -23,7 +23,8 @@ function connect(url) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(url); let id = 0; const pending = new Map(); const listeners = [];
     ws.onmessage = (m) => { const x = JSON.parse(m.data); if (x.id && pending.has(x.id)) { const { res, rej } = pending.get(x.id); pending.delete(x.id); if (x.error) rej(new Error(x.error.message)); else res(x.result); } else listeners.forEach((l) => l(x)); };
-    ws.onopen = () => resolve({ send: (method, params = {}) => new Promise((res, rej) => { const i = ++id; pending.set(i, { res, rej }); ws.send(JSON.stringify({ id: i, method, params })); }), on: (f) => listeners.push(f) });
+    // A browser call that never answers (for example a page stuck behind a JavaScript dialog) must fail the step, not hang the whole run.
+    ws.onopen = () => resolve({ send: (method, params = {}) => new Promise((res, rej) => { const i = ++id; const timer = setTimeout(() => { pending.delete(i); rej(new Error(`browser call ${method} did not answer within 60 s`)); }, 60000); pending.set(i, { res: (v) => { clearTimeout(timer); res(v); }, rej: (e) => { clearTimeout(timer); rej(e); } }); ws.send(JSON.stringify({ id: i, method, params })); }), on: (f) => listeners.push(f) });
     ws.onerror = reject;
   });
 }
@@ -157,6 +158,7 @@ async function sweep() {
   console.log("controls found:", list.length);
   for (const el of list) {
     step = `sweep #${el.i} ${el.tag} "${el.label}"`;
+    console.log(`  ${el.i + 1}/${list.length} ${el.tag} "${el.label}" ${el.href || el.action}`);
     const row = { n: el.i + 1, kind: el.tag, label: el.label, target: el.href || el.action || "", effect: "", verdict: "" };
     try {
       const external = /^(mailto:|tel:|https?:)/.test(el.href);
