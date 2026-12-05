@@ -17,4 +17,5 @@ certs/
 
 # Chrome profiles created by the browser tests
 qa/screens/**/profile-*/
+qa/screens/**/profile/
 .next-qa/
